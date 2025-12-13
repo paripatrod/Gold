@@ -80,9 +80,6 @@ except ImportError:
     ta = _DummyTA()
 from dataclasses import dataclass, field
 from typing import Optional, Tuple, List, Dict
-import logging
-import warnings
-import os
 import json
 import requests
 from pathlib import Path
@@ -184,7 +181,7 @@ except ImportError:
 # Try import Ultra AI Predictor (State-of-the-Art)
 ULTRA_AI_AVAILABLE = False
 try:
-    from ultra_ai_predictor import UltraAIPredictor, TF_AVAILABLE as ULTRA_TF
+    from ultra_ai_predictor import UltraAIPredictor
     ULTRA_AI_AVAILABLE = True
     print("🚀 Ultra AI Predictor loaded! (Transformer, TCN, WaveNet, Attention LSTM)")
 except ImportError as e:
@@ -199,11 +196,10 @@ ADVANCED_V2_AVAILABLE = False
 ADVANCED_FEATURES_AVAILABLE = False
 try:
     from advanced_features import (
-        WaveletDenoiser, EntropyCalculator, FractalAnalyzer,
-        OrderFlowAnalyzer, CrossAssetAnalyzer, AdvancedFeatureEngineer
+        FractalAnalyzer, OrderFlowAnalyzer, AdvancedFeatureEngineer
     )
     ADVANCED_FEATURES_AVAILABLE = True
-    print("📊 Advanced Features loaded! (Wavelet, Entropy, Fractal, Order Flow)")
+    print("📊 Advanced Features loaded! (Fractal, Order Flow)")
 except ImportError as e:
     print(f"⚠️ Advanced Features not loaded: {e}")
 
@@ -358,7 +354,7 @@ class Config:
     max_trades: int = 4  # ⚡ ปรับเป็น 4 ไม้ (เผื่อ Split Position)
     
     # Daily Loss Limit
-    use_daily_loss_limit: bool = True
+    use_daily_loss_limit: bool = False  # ⚡ ปิด Daily Loss Limit
     max_daily_loss_percent: float = 5.0  # ⚡ หยุดเทรดถ้าขาดทุน 5% ต่อวัน
     
     # Maximum Drawdown Protection
@@ -581,18 +577,21 @@ class TradeLogger:
         """บันทึกเมื่อปิดเทรด"""
         today = datetime.now().strftime('%Y-%m-%d')
         
-        if today in self.daily_stats:
-            self.daily_stats[today]['profit'] += profit
-            
-            if profit > 0:
-                self.daily_stats[today]['wins'] += 1
-            else:
-                self.daily_stats[today]['losses'] += 1
-            
-            if ai_was_correct is not None:
-                self.daily_stats[today]['ai_total'] += 1
-                if ai_was_correct:
-                    self.daily_stats[today]['ai_correct'] += 1
+        # Initialize daily_stats for today if it doesn't exist
+        if today not in self.daily_stats:
+            self.daily_stats[today] = {'trades': 0, 'wins': 0, 'losses': 0, 'profit': 0.0, 'ai_correct': 0, 'ai_total': 0}
+        
+        self.daily_stats[today]['profit'] += profit
+        
+        if profit > 0:
+            self.daily_stats[today]['wins'] += 1
+        else:
+            self.daily_stats[today]['losses'] += 1
+        
+        if ai_was_correct is not None:
+            self.daily_stats[today]['ai_total'] += 1
+            if ai_was_correct:
+                self.daily_stats[today]['ai_correct'] += 1
         
         if profit < 0:
             self.consecutive_losses += 1
@@ -631,6 +630,21 @@ class TradeLogger:
         if today in self.daily_stats:
             return self.daily_stats[today]['trades']
         return 0
+    
+    def get_today_win_rate(self) -> Tuple[float, int, int]:
+        """คำนวณ Win Rate วันนี้"""
+        today = datetime.now().strftime('%Y-%m-%d')
+        if today in self.daily_stats:
+            today_stats = self.daily_stats[today]
+            wins = today_stats.get('wins', 0)
+            losses = today_stats.get('losses', 0)
+            total = wins + losses
+            
+            if total == 0:
+                return 0.0, 0, 0
+            
+            return (wins / total) * 100, wins, losses
+        return 0.0, 0, 0
     
     def get_win_rate(self) -> Tuple[float, int, int]:
         """คำนวณ Win Rate"""
@@ -786,7 +800,20 @@ class EntryTypeTracker:
             profit: กำไร/ขาดทุนของ trade
         """
         if not entry_type:
-            entry_type = "UNKNOWN"
+            entry_type = "STANDARD"
+        
+        # Normalize entry_type: convert to uppercase and validate
+        entry_type = entry_type.upper()
+        
+        # Check if entry_type is valid, if not use STANDARD
+        # Note: is_valid_entry_type is defined later, so we check manually here
+        valid_types = {
+            "AI_HIGH_CONFIDENCE", "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
+            "TREND_FOLLOWING", "CONFLUENCE", "OTE", "LIQUIDITY_SWEEP",
+            "MOMENTUM", "SIDEWAY", "STANDARD"
+        }
+        if entry_type not in valid_types:
+            entry_type = "STANDARD"
         
         if entry_type not in self.stats:
             self.stats[entry_type] = {
@@ -2989,6 +3016,16 @@ def get_entry_type_description(entry_type: str) -> str:
     return descriptions.get(entry_type, "Unknown")
 
 
+def is_valid_entry_type(entry_type: str) -> bool:
+    """ตรวจสอบว่า entry_type เป็น valid entry type หรือไม่"""
+    valid_types = {
+        "AI_HIGH_CONFIDENCE", "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
+        "TREND_FOLLOWING", "CONFLUENCE", "OTE", "LIQUIDITY_SWEEP",
+        "MOMENTUM", "SIDEWAY", "STANDARD"
+    }
+    return entry_type in valid_types
+
+
 def get_lot_multiplier(entry_type: str) -> float:
     """
     คำนวณ Lot Size Multiplier ตาม Entry Type
@@ -3292,9 +3329,20 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
             momentum_quality_adjustment = -1  # Strong momentum
         print(f"    🚀 Strong momentum detected: {price_move_3bars/current_atr:.2f} ATR, reducing quality threshold by {abs(momentum_quality_adjustment)}")
     
-    # Apply momentum adjustment to quality threshold
-    effective_min_quality = min_quality + momentum_quality_adjustment
+    # ===== AI ULTRA HIGH CONFIDENCE QUALITY ADJUSTMENT =====
+    # เมื่อ AI confidence >= 90% ให้ลด quality threshold เพิ่มอีก 1-2 points
+    ai_quality_adjustment = 0
+    if ai_confidence >= 0.95:
+        ai_quality_adjustment = -2  # Ultra high confidence (>= 95%)
+    elif ai_confidence >= 0.90:
+        ai_quality_adjustment = -1  # Very high confidence (>= 90%)
+    
+    # Apply both momentum and AI adjustments to quality threshold
+    effective_min_quality = min_quality + momentum_quality_adjustment + ai_quality_adjustment
     effective_min_quality = max(4, effective_min_quality)  # Don't go below 4
+    
+    if ai_quality_adjustment < 0:
+        print(f"    🤖 AI Ultra High Confidence ({ai_confidence*100:.0f}%), reducing quality threshold by {abs(ai_quality_adjustment)}")
     
     # ===== VOLUME SPIKE =====
     vol_avg = df['tick_volume'].rolling(20).mean().iloc[-1]
@@ -3314,6 +3362,11 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     # ถ้า AI มั่นใจมาก (>= 80%) ไม่ต้องรอเงื่อนไขอื่น
     ai_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.80
     ai_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.80
+    
+    # ===== AI ULTRA HIGH CONFIDENCE OVERRIDE (>= 90%) =====
+    # เมื่อ AI มั่นใจมากๆ (>= 90%) ให้เทรดได้เลยโดยไม่ต้องรอ candle confirmation
+    ai_ultra_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.90
+    ai_ultra_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.90
     
     # ===== KILL ZONE BOOST =====
     # ในช่วง Kill Zone ให้เข้าง่ายขึ้น
@@ -3343,7 +3396,8 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     structure_buy = bos_buy or choch_buy
     
     # ใช้ weak confirmation ถ้ามี kill zone หรือ AI สูง
-    final_bull_confirm = bull_confirm or (weak_bull_confirm and (in_killzone or ai_high_conf_buy))
+    # ถ้า AI confidence >= 90% ให้ข้าม candle confirmation ได้เลย
+    final_bull_confirm = bull_confirm or (weak_bull_confirm and (in_killzone or ai_high_conf_buy)) or ai_ultra_high_conf_buy
     
     if final_bull_confirm and (buy_zone or ai_buy or structure_buy or ai_high_conf_buy) and rsi_buy_ok:
         quality = calculate_quality_score(
@@ -3477,7 +3531,8 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     rsi_sell_ok_trend = current_rsi > 20  # ผ่อนปรนจาก 25 เป็น 20 สำหรับ trend
     
     # ใช้ weak confirmation ถ้ามี kill zone หรือ AI สูง
-    final_bear_confirm = bear_confirm or (weak_bear_confirm and (in_killzone or ai_high_conf_sell))
+    # ถ้า AI confidence >= 90% ให้ข้าม candle confirmation ได้เลย
+    final_bear_confirm = bear_confirm or (weak_bear_confirm and (in_killzone or ai_high_conf_sell)) or ai_ultra_high_conf_sell
     
     if final_bear_confirm and (sell_zone or ai_sell or structure_sell or ai_high_conf_sell) and (rsi_sell_ok or (trend_sell and rsi_sell_ok_trend) or (momentum_down and rsi_sell_ok_trend)):
         quality = calculate_quality_score(
@@ -3773,6 +3828,30 @@ def open_trade(signal: dict) -> bool:
         
     success_count = 0
     
+    # Prepare common data for Discord webhooks (before loop)
+    discord_color = 0x00ff00 if signal['direction'] == 'BUY' else 0xff0000
+    account_info = get_account_info()
+    current_balance = account_info.get('balance', 0) if account_info else 0
+    current_equity = account_info.get('equity', 0) if account_info else 0
+    mg_level = signal.get('martingale_level', 0)
+    mg_text = f" (Recovery L{mg_level})" if mg_level > 0 else ""
+    entry_type = signal.get('entry_type', 'STANDARD')
+    entry_type_desc = signal.get('entry_type_description', entry_type)
+    entry_type_priority = signal.get('entry_type_priority', 5)
+    lot_multiplier = get_lot_multiplier(entry_type)
+    original_lot = signal.get('lot_size', config.lot_size)
+    lot_adjustment_text = ""
+    if lot_multiplier != 1.0:
+        adjustment_pct = (lot_multiplier - 1.0) * 100
+        adjustment_sign = "+" if adjustment_pct > 0 else ""
+        lot_adjustment_text = f" ({adjustment_sign}{adjustment_pct:.0f}% from {entry_type})"
+    zones = []
+    if signal.get('in_ob'): zones.append("OrderBlock")
+    if signal.get('in_fvg'): zones.append("FVG")
+    if signal.get('in_ote'): zones.append("OTE")
+    if signal.get('liq_sweep'): zones.append("LiqSweep")
+    zones_text = ", ".join(zones) if zones else "None"
+    
     for order_cfg in orders_to_open:
         request = {
             "action": mt5.TRADE_ACTION_DEAL,
@@ -3841,6 +3920,37 @@ def open_trade(signal: dict) -> bool:
                 'ai_confidence': signal.get('ai_confidence', 0),
                 'entry_type': entry_type,
             })
+        
+        # Send Discord webhook for this individual order
+        tp_display = f"TP {order_cfg['tp']:.2f}" if order_cfg['tp'] > 0 else "NO TP (Runner)"
+        discord_fields = [
+            {"name": "🎫 Ticket", "value": f"{result.order}", "inline": True},
+            {"name": "🧭 Action", "value": f"{signal['direction']} @ {price:.2f}", "inline": True},
+            {"name": "📦 Type", "value": f"{order_cfg['name']}", "inline": True},
+            {"name": "🎯 SL / TP", "value": f"SL {signal['sl']:.2f} | {tp_display}", "inline": True},
+            {"name": "📦 Volume", "value": f"{order_cfg['lot']}{mg_text}{lot_adjustment_text}", "inline": True},
+            {"name": "💰 Balance / Equity", "value": f"${current_balance:.2f} / ${current_equity:.2f}", "inline": True},
+            {"name": "⚙️ Mode", "value": "Twin Trading" if use_twin_trading else "Standard", "inline": True},
+            {"name": "⭐ Quality", "value": f"{signal['quality']}/{QUALITY_MAX_SCORE}", "inline": True},
+            {"name": "🧠 AI", "value": f"{signal.get('ai_direction', 'N/A')} ({signal.get('ai_confidence', 0)*100:.1f}%)", "inline": True},
+            {"name": "📍 Entry Type", "value": f"{entry_type_desc}\nPriority: {entry_type_priority}/5", "inline": True},
+            {"name": "📍 Zones", "value": zones_text, "inline": False},
+        ]
+        
+        send_discord_alert(
+            title=f"🚀 NEW TRADE: {signal['direction']} {symbol} - {order_cfg['name']}",
+            description=(
+                f"✅ **Opened {order_cfg['name']} position**\n"
+                f"• Ticket: **{result.order}**\n"
+                f"• Symbol: **{symbol}** | Price: **{price:.2f}**\n"
+                f"• Lot: **{order_cfg['lot']}** | {tp_display}\n"
+                f"• Entry Type: **{entry_type_desc}** (Priority {entry_type_priority}/5)\n"
+                f"• Risk: {config.risk_per_trade_percent:.1f}% | Max trades: {config.max_trades}"
+            ),
+            color=discord_color,
+            fields=discord_fields,
+            thumbnail="https://i.imgur.com/E8Qf6Zb.png"
+        )
 
     if success_count == 0:
         return False
@@ -3868,65 +3978,7 @@ def open_trade(signal: dict) -> bool:
     
     if signal.get('ai_confidence', 0) > 0:
         logger.info(f"   🧠 AI: {signal['ai_direction']} ({signal['ai_confidence']*100:.1f}%)")
-        
-    # Discord Alert
-    discord_color = 0x00ff00 if signal['direction'] == 'BUY' else 0xff0000
     
-    # Get current account info for Discord
-    account_info = get_account_info()
-    current_balance = account_info.get('balance', 0) if account_info else 0
-    current_equity = account_info.get('equity', 0) if account_info else 0
-    
-    # Get martingale info
-    mg_level = signal.get('martingale_level', 0)
-    mg_text = f" (Recovery L{mg_level})" if mg_level > 0 else ""
-    
-    # Get Entry Type info
-    entry_type = signal.get('entry_type', 'STANDARD')
-    entry_type_desc = signal.get('entry_type_description', entry_type)
-    entry_type_priority = signal.get('entry_type_priority', 5)
-    lot_multiplier = get_lot_multiplier(entry_type)
-    
-    # Calculate lot adjustment info
-    original_lot = signal.get('lot_size', config.lot_size)
-    lot_adjustment_text = ""
-    if lot_multiplier != 1.0:
-        adjustment_pct = (lot_multiplier - 1.0) * 100
-        adjustment_sign = "+" if adjustment_pct > 0 else ""
-        lot_adjustment_text = f" ({adjustment_sign}{adjustment_pct:.0f}% from {entry_type})"
-    
-    zones = []
-    if signal.get('in_ob'): zones.append("OrderBlock")
-    if signal.get('in_fvg'): zones.append("FVG")
-    if signal.get('in_ote'): zones.append("OTE")
-    if signal.get('liq_sweep'): zones.append("LiqSweep")
-    zones_text = ", ".join(zones) if zones else "None"
-
-    discord_fields = [
-        {"name": "🧭 Action", "value": f"{signal['direction']} @ {price:.2f}", "inline": True},
-        {"name": "🎯 SL / TP", "value": f"SL {signal['sl']:.2f} | TP {signal['tp']:.2f}", "inline": True},
-        {"name": "📦 Volume", "value": f"{lot_size}{mg_text}{lot_adjustment_text}", "inline": True},
-        {"name": "💰 Balance / Equity", "value": f"${current_balance:.2f} / ${current_equity:.2f}", "inline": True},
-        {"name": "⚙️ Mode", "value": "Twin Trading" if use_twin_trading else "Standard", "inline": True},
-        {"name": "⭐ Quality", "value": f"{signal['quality']}/{QUALITY_MAX_SCORE}", "inline": True},
-        {"name": "🧠 AI", "value": f"{signal.get('ai_direction', 'N/A')} ({signal.get('ai_confidence', 0)*100:.1f}%)", "inline": True},
-        {"name": "📍 Entry Type", "value": f"{entry_type_desc}\nPriority: {entry_type_priority}/5", "inline": True},
-        {"name": "📍 Zones", "value": zones_text, "inline": False},
-    ]
-    
-    send_discord_alert(
-        title=f"🚀 NEW TRADE: {signal['direction']} {symbol}",
-        description=(
-            f"✅ **Opened {success_count} position(s)**\n"
-            f"• Symbol: **{symbol}** | Price: **{price:.2f}**\n"
-            f"• Entry Type: **{entry_type_desc}** (Priority {entry_type_priority}/5)\n"
-            f"• Risk: {config.risk_per_trade_percent:.1f}% | Max trades: {config.max_trades}"
-        ),
-        color=discord_color,
-        fields=discord_fields,
-        thumbnail="https://i.imgur.com/E8Qf6Zb.png"
-    )
-
     if zones: logger.info(f"   📍 Zones: {', '.join(zones)}")
     
     logger.info(f"{'='*50}")
@@ -4028,6 +4080,198 @@ def get_trend_arrow(value: float) -> str:
     return "→"
 
 
+def export_dashboard_data(df, signal, ai_direction, ai_confidence, ai_trained, check_count, last_signal, ai_predictor, ai_votes, status_message="", **kwargs):
+    """Export dashboard data to JSON file for web dashboard"""
+    try:
+        account = get_account_info()
+        bid, ask = get_current_price(config.symbol)
+        positions = get_open_positions(config.symbol)
+        _, drawdown = check_max_drawdown()
+        win_rate, wins, losses = trade_logger.get_win_rate() if trade_logger else (0, 0, 0)
+        daily_pnl = trade_logger.get_daily_pnl() if trade_logger else 0
+        
+        # Market data
+        market_data = {
+            'symbol': config.symbol,
+            'bid': bid,
+            'ask': ask,
+            'spread': ask - bid if ask > 0 and bid > 0 else 0
+        }
+        
+        if df is not None and not df.empty:
+            market_data['rsi'] = float(df['rsi'].iloc[-1]) if 'rsi' in df.columns else 0
+            market_data['atr'] = float(df['atr'].iloc[-1]) if 'atr' in df.columns else 0
+            market_data['pd_zone'] = get_premium_discount_zone(df)
+            structure_info = get_structure_analysis(df)
+            market_data['structure'] = structure_info.get('structure', 'UNKNOWN')
+            
+            # Calculate ADX and ATR z-score
+            try:
+                adx_series = ta.trend.adx(df['high'], df['low'], df['close'], window=14)
+                market_data['adx'] = float(adx_series.iloc[-1]) if len(adx_series) > 0 else 0
+                
+                if 'atr' in df.columns:
+                    atr_mean = df['atr'].rolling(50).mean().iloc[-1]
+                    atr_std = df['atr'].rolling(50).std().iloc[-1]
+                    current_atr_val = df['atr'].iloc[-1]
+                    if atr_std > 0:
+                        market_data['atr_z'] = float((current_atr_val - atr_mean) / atr_std)
+                    else:
+                        market_data['atr_z'] = 0.0
+                else:
+                    market_data['atr_z'] = 0.0
+                
+                # Trend status
+                ema_fast = ta.trend.ema_indicator(df['close'], window=8).iloc[-1]
+                ema_slow = ta.trend.ema_indicator(df['close'], window=21).iloc[-1]
+                ema_diff = (ema_fast - ema_slow) / ema_slow * 100
+                is_strong_trend = market_data['adx'] > 40
+                is_volatile = market_data['atr_z'] > 1.5
+                is_trending_up = ema_diff > 0.2
+                is_trending_down = ema_diff < -0.2
+                
+                if is_strong_trend and is_volatile:
+                    market_data['trend_status'] = 'VOLATILE_TREND_UP' if is_trending_up else 'VOLATILE_TREND_DOWN' if is_trending_down else 'HIGH_VOLATILITY'
+                elif is_strong_trend:
+                    market_data['trend_status'] = 'STRONG_TREND_UP' if is_trending_up else 'STRONG_TREND_DOWN' if is_trending_down else 'TRENDING'
+                elif is_volatile:
+                    market_data['trend_status'] = 'HIGH_VOLATILITY'
+                else:
+                    market_data['trend_status'] = 'NORMAL'
+            except:
+                market_data['adx'] = 0
+                market_data['atr_z'] = 0
+                market_data['trend_status'] = 'NORMAL'
+        else:
+            market_data['rsi'] = 0
+            market_data['atr'] = 0
+            market_data['pd_zone'] = 'N/A'
+            market_data['structure'] = 'N/A'
+            market_data['adx'] = 0
+            market_data['atr_z'] = 0
+            market_data['trend_status'] = 'NORMAL'
+        
+        # AI data
+        ai_data = {
+            'direction': ai_direction,
+            'confidence': float(ai_confidence),
+            'trained': ai_trained,
+            'timestamp': kwargs.get('ai_timestamp', datetime.now()).isoformat() if kwargs.get('ai_timestamp') else datetime.now().isoformat()
+        }
+        
+        if ai_predictor and hasattr(ai_predictor, 'model_scores'):
+            ai_data['models'] = {k: float(v) for k, v in ai_predictor.model_scores.items()}
+            ai_data['model_count'] = len([k for k, v in ai_predictor.model_scores.items() if v > 0])
+            
+            # Get regime if available
+            if hasattr(ai_predictor, 'regime_detector'):
+                regime_info = ai_predictor.regime_detector.current_regime if hasattr(ai_predictor.regime_detector, 'current_regime') else 'UNKNOWN'
+                ai_data['regime'] = regime_info
+            else:
+                ai_data['regime'] = 'UNKNOWN'
+        else:
+            ai_data['models'] = {}
+            ai_data['model_count'] = 0
+            ai_data['regime'] = 'UNKNOWN'
+        
+        # Positions data
+        positions_data = []
+        for pos in positions:
+            positions_data.append({
+                'ticket': pos.ticket,
+                'type': 'BUY' if pos.type == 0 else 'SELL',
+                'volume': float(pos.volume),
+                'price_open': float(pos.price_open),
+                'price_current': float(pos.price_current),
+                'profit': float(pos.profit),
+                'sl': float(pos.sl) if pos.sl > 0 else 0,
+                'tp': float(pos.tp) if pos.tp > 0 else 0
+            })
+        
+        # Signal data
+        signal_data = None
+        if signal:
+            signal_data = {
+                'direction': signal.get('direction', 'NONE'),
+                'quality': signal.get('quality', 0),
+                'price': float(signal.get('price', 0)),
+                'sl': float(signal.get('sl', 0)),
+                'tp': float(signal.get('tp', 0)),
+                'entry_type': signal.get('entry_type', 'STANDARD'),
+                'entry_type_description': signal.get('entry_type_description', 'STANDARD'),
+                'entry_type_priority': signal.get('entry_type_priority', 5)
+            }
+        
+        # Entry type stats
+        entry_type_stats = []
+        global entry_type_tracker
+        if entry_type_tracker:
+            best_types = entry_type_tracker.get_best_entry_types(5)
+            for et_type, stats in best_types[:5]:
+                entry_type_stats.append({
+                    'type': et_type,
+                    'description': get_entry_type_description(et_type),
+                    'win_rate': float(stats.get('win_rate', 0)),
+                    'avg_profit': float(stats.get('avg_profit', 0)),
+                    'trades': stats.get('trades', 0)
+                })
+        
+        # Martingale info
+        martingale_info = kwargs.get('martingale_info')
+        if martingale_info:
+            martingale_info = {
+                'in_recovery': martingale_info.get('in_recovery', False),
+                'current_level': martingale_info.get('current_level', 0),
+                'next_lot': float(martingale_info.get('next_lot', config.lot_size)),
+                'multiplier': float(martingale_info.get('multiplier', 1.0)),
+                'consecutive_losses': martingale_info.get('consecutive_losses', 0)
+            }
+        
+        # Advanced info
+        advanced_info = kwargs.get('advanced_info', {})
+        
+        # Compile all data
+        dashboard_data = {
+            'timestamp': datetime.now().isoformat(),
+            'account': {
+                'balance': float(account.get('balance', 0)),
+                'equity': float(account.get('equity', 0)),
+                'profit': float(account.get('profit', 0)),
+                'drawdown': float(drawdown),
+                'margin': float(account.get('margin', 0)),
+                'free_margin': float(account.get('free_margin', 0)),
+                'margin_level': float(account.get('margin_level', 0))
+            },
+            'market': market_data,
+            'ai': ai_data,
+            'positions': positions_data,
+            'signal': signal_data,
+            'stats': {
+                'win_rate': float(win_rate),
+                'wins': wins,
+                'losses': losses,
+                'daily_pnl': float(daily_pnl),
+                'check_count': check_count
+            },
+            'entry_type_stats': entry_type_stats,
+            'martingale_info': martingale_info,
+            'advanced_info': advanced_info,
+            'status': {
+                'can_trade': can_trade()[0],
+                'message': status_message
+            }
+        }
+        
+        # Write to JSON file
+        dashboard_file = Path('dashboard_data.json')
+        with open(dashboard_file, 'w', encoding='utf-8') as f:
+            json.dump(dashboard_data, f, indent=2, default=str)
+        
+    except Exception as e:
+        # Don't break the bot if export fails
+        logger.debug(f"Dashboard export error: {e}")
+
+
 def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_count, last_signal, ai_predictor, ai_votes, status_message="", **kwargs):
     """แสดง Dashboard Premium ใน Terminal"""
     try:
@@ -4077,9 +4321,10 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
              bull_fvgs, bear_fvgs = [], []
              price_color = W
 
-        can_trade_now, _ = can_trade()
+        can_trade_now, pause_reason = can_trade()
         _, drawdown = check_max_drawdown()
         
+        # Get ALL-TIME win rate and stats (total wins/losses across all days)
         win_rate, wins, losses = trade_logger.get_win_rate() if trade_logger else (0, 0, 0)
         daily_pnl = trade_logger.get_daily_pnl() if trade_logger else 0
         
@@ -4097,6 +4342,10 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
         else:
             status = f"{BG_R}{B} ○ PAUSED  {X}"
         print(f"{C}║{X}  {D}⏱{X} {W}{time_str}{X}   {D}│{X}   Loop: {C}#{check_count:,}{X}   {D}│{X}   {status}  {C}║{X}")
+        if not can_trade_now and pause_reason:
+            # Truncate reason if too long
+            reason_display = pause_reason[:58] + "..." if len(pause_reason) > 58 else pause_reason
+            print(f"{C}║{X}  {R}{reason_display}{X}{' ' * (60 - len(reason_display))}{C}║{X}")
         print(f"{C}╠{'═'*62}╣{X}")
         
         # Account
@@ -4250,7 +4499,12 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
             best_types = entry_type_tracker.get_best_entry_types(5)
             if best_types:
                 print(f"  {Y}📊 ENTRY TYPE STATS (Top Performers){X}")
+                valid_count = 0
                 for i, (et_type, stats) in enumerate(best_types[:5], 1):
+                    # Skip invalid entry types (like "Scalper", "Runner", "Unknown", "UNKNOWN")
+                    if not is_valid_entry_type(et_type):
+                        continue
+                    valid_count += 1
                     et_desc = get_entry_type_description(et_type)
                     wr = stats.get('win_rate', 0)
                     avg_profit = stats.get('avg_profit', 0)
@@ -4264,8 +4518,9 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
                     if len(et_desc) > 20:
                         et_desc = et_desc[:17] + "..."
                     
-                    print(f"  {i}. {C}{et_desc}{X}  │  WR: {wr_color}{wr:.0f}%{X}  │  Avg: {profit_color}${avg_profit:+.2f}{X}  │  Trades: {total_trades}")
-                print(f"{C}{'─'*60}{X}")
+                    print(f"  {valid_count}. {C}{et_desc}{X}  │  WR: {wr_color}{wr:.0f}%{X}  │  Avg: {profit_color}${avg_profit:+.2f}{X}  │  Trades: {total_trades}")
+                if valid_count > 0:
+                    print(f"{C}{'─'*60}{X}")
         
         # Martingale Status (from kwargs if provided)
         mg_info = kwargs.get('martingale_info')
@@ -4337,6 +4592,9 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
         
         print(f"  {W}Press Ctrl+C to stop{X}")
         print("", flush=True)
+        
+        # Export data for web dashboard
+        export_dashboard_data(df, signal, ai_direction, ai_confidence, ai_trained, check_count, last_signal, ai_predictor, ai_votes, status_message, **kwargs)
         
     except Exception as e:
         logger.error(f"Dashboard error: {e}")
@@ -4614,6 +4872,19 @@ def run_bot():
                                              if deal.type != mt5.DEAL_TYPE_BALANCE and deal.type != mt5.DEAL_TYPE_CREDIT)
                             trade_volume = deals[-1].volume if deals else config.lot_size
                             
+                            # Determine if closed by TP or SL
+                            close_reason = "UNKNOWN"
+                            last_deal = deals[-1] if deals else None
+                            if last_deal:
+                                if last_deal.reason == mt5.DEAL_REASON_TP:
+                                    close_reason = "TP"
+                                elif last_deal.reason == mt5.DEAL_REASON_SL:
+                                    close_reason = "SL"
+                                elif last_deal.reason == mt5.DEAL_REASON_SO:
+                                    close_reason = "SO"  # Stop Out
+                                else:
+                                    close_reason = "MANUAL"
+                            
                             # Extract entry type from ticket mapping
                             global ticket_entry_type_map
                             entry_type = ticket_entry_type_map.get(ticket, "UNKNOWN")
@@ -4632,10 +4903,19 @@ def run_bot():
                                             # Parse comment: "SMC_AI {entry_type} {type} Q{quality}"
                                             parts = comment.split()
                                             if len(parts) >= 3 and parts[0] == "SMC_AI":
-                                                entry_type = parts[1]  # Extract entry type
+                                                parsed_entry_type = parts[1]  # Extract entry type
+                                                # Validate entry type
+                                                if is_valid_entry_type(parsed_entry_type):
+                                                    entry_type = parsed_entry_type
+                                                else:
+                                                    entry_type = "STANDARD"  # Use STANDARD for invalid types
                                                 break
                                 except Exception as e:
                                     logger.debug(f"Could not extract entry type from comment: {e}")
+                            
+                            # If still unknown, use STANDARD
+                            if entry_type == "UNKNOWN":
+                                entry_type = "STANDARD"
                             
                             profit_color = Fore.GREEN if trade_profit >= 0 else Fore.RED
                             logger.info(f"📝 Trade #{ticket} ({symbol}) closed: {profit_color}${trade_profit:+.2f}{Style.RESET_ALL} (Vol: {trade_volume})")
@@ -4778,56 +5058,29 @@ def run_bot():
                             # Get Entry Type Description
                             entry_type_desc = get_entry_type_description(entry_type)
                             
-                            # Send Discord Alert
-                            try:
-                                acc_info = get_account_info()
-                                curr_bal = acc_info.get('balance', 0) if acc_info else 0
-                                res_emoji = "✅" if trade_profit >= 0 else "❌"
-                                res_color = 0x00ff00 if trade_profit >= 0 else 0xff0000
-                                res_title = "TRADE PROFIT" if trade_profit >= 0 else "TRADE LOSS"
-                                
-                                # Build Entry Type Stats field
-                                entry_type_stats_text = f"Type: {entry_type_desc}"
-                                if entry_stats:
-                                    win_rate = entry_stats.get('win_rate', 0)
-                                    avg_profit = entry_stats.get('avg_profit', 0)
-                                    total_trades = entry_stats.get('trades', 0)
-                                    entry_type_stats_text = (
-                                        f"**{entry_type_desc}**\n"
-                                        f"Win Rate: {win_rate:.1f}% | "
-                                        f"Avg Profit: ${avg_profit:.2f} | "
-                                        f"Total Trades: {total_trades}"
+                            # Send Discord Alert - Simple Format (TP/SL only)
+                            if close_reason in ["TP", "SL"]:
+                                try:
+                                    acc_info = get_account_info()
+                                    curr_bal = acc_info.get('balance', 0) if acc_info else 0
+                                    
+                                    res_emoji = "✅" if close_reason == "TP" else "❌"
+                                    res_color = 0x00ff00 if close_reason == "TP" else 0xff0000
+                                    
+                                    send_discord_alert(
+                                        title=f"{res_emoji} Trade Closed: {close_reason}",
+                                        description=(
+                                            f"**{close_reason} Hit**\n"
+                                            f"• ยอดทั้งหมด: **${curr_bal:.2f}**\n"
+                                            f"• ยอดที่ได้/เสีย: **${trade_profit:+.2f}**\n"
+                                            f"• Lot: **{trade_volume}**\n"
+                                            f"• Ticket: **{ticket}**"
+                                        ),
+                                        color=res_color,
+                                        fields=[],
+                                        thumbnail="https://i.imgur.com/E8Qf6Zb.png"
                                     )
-                                
-                                discord_fields = [
-                                    {"name": "💵 Balance", "value": f"${curr_bal:.2f}", "inline": True},
-                                    {"name": "📊 P/L", "value": f"${trade_profit:+.2f}", "inline": True},
-                                    {"name": "🎟️ Ticket", "value": str(ticket), "inline": True},
-                                    {"name": "📦 Volume", "value": f"{trade_volume}", "inline": True},
-                                    {"name": "📍 Entry Type", "value": entry_type_desc, "inline": True},
-                                ]
-                                
-                                # Add Entry Type Statistics field if available
-                                if entry_stats:
-                                    discord_fields.append({
-                                        "name": "📊 Entry Type Statistics",
-                                        "value": entry_type_stats_text,
-                                        "inline": False
-                                    })
-                                
-                                send_discord_alert(
-                                    title=f"{res_emoji} {res_title}: {symbol}",
-                                    description=(
-                                        f"**Net Result:** ${trade_profit:+.2f}\n"
-                                        f"• Ticket: **{ticket}**\n"
-                                        f"• Volume: **{trade_volume}**\n"
-                                        f"• Entry Type: **{entry_type_desc}**"
-                                    ),
-                                    color=res_color,
-                                    fields=discord_fields,
-                                    thumbnail="https://i.imgur.com/E8Qf6Zb.png"
-                                )
-                            except: pass
+                                except: pass
                             
                             if trade_logger: 
                                 trade_logger.log_trade_close(ticket, trade_profit)
@@ -4910,14 +5163,21 @@ def run_bot():
                                  logger.info(f"🔄 Self-Improvement: Accuracy dropped, triggering retrain for {symbol}")
                          
                          if should_train or should_retrain or should_retrain_perf:
-                            logger.info(f"🧠 Fetching DEEP history (5000 candles) for AI training on {symbol}...")
-                            df_deep = get_candles(symbol, config.timeframe, 5000)
+                            # Use 10000-15000 candles for better accuracy (optimal balance)
+                            # More data = better patterns, but slower training
+                            # 10000-15000 is optimal: good accuracy without being too slow
+                            candles_count = 12000  # Optimal: 2.4x more data than 5000
+                            logger.info(f"🧠 Fetching DEEP history ({candles_count} candles) for AI training on {symbol}...")
+                            df_deep = get_candles(symbol, config.timeframe, candles_count)
                             
                             if df_deep is not None and len(df_deep) > 2000:
                                 if should_train:
                                     last_status_message = f"Training AI models for {symbol} (Deep Load)..."
                                     logger.info(f"💪 Training AI for {symbol} (Deep Load)...")
-                                    ai_predictor_bg.train(df_deep)
+                                    print(f"\n{'='*60}")
+                                    print(f"🧠 TRAINING AI MODELS FOR {symbol}")
+                                    print(f"{'='*60}")
+                                    ai_predictor_bg.train(df_deep, epochs=20, verbose=True)
                                 elif should_retrain:
                                     is_training = getattr(ai_predictor_bg, 'is_training', False)
                                     if not is_training and hasattr(ai_predictor_bg, 'train_background'):
@@ -4926,11 +5186,16 @@ def run_bot():
                             else:
                                 logger.warning(f"⚠️ Failed to load deep history for {symbol}, using recent data...")
                                 # Fallback to recent data if heavy load fails
-                                if should_train: ai_predictor_bg.train(df_analysis)
+                                if should_train:
+                                    print(f"\n{'='*60}")
+                                    print(f"🧠 TRAINING AI MODELS FOR {symbol} (Using Recent Data)")
+                                    print(f"{'='*60}")
+                                    ai_predictor_bg.train(df_analysis, epochs=20, verbose=True)
 
                          # Predict using standard data (Fast)
                          prediction = ai_predictor_bg.predict(df_analysis)
                          ai_predictions_dict = {}  # Store individual model predictions for learning
+                         entry_features_for_learning = None  # Store features for learning
                          if prediction:
                              if isinstance(prediction, tuple):
                                  ai_dir_bg, ai_conf_bg, pred_details = prediction
@@ -4942,6 +5207,23 @@ def run_bot():
                                  ai_conf_bg = prediction['confidence']
                                  if isinstance(prediction, dict):
                                      ai_predictions_dict = prediction.get('votes', {})
+                         
+                         # Extract entry features for learning (if AI predictor is trained)
+                         if ai_predictor_bg and ai_predictor_bg.is_trained and hasattr(ai_predictor_bg, 'feature_engine'):
+                             try:
+                                 # Create features from current data
+                                 features = ai_predictor_bg.feature_engine.create_features(df_analysis)
+                                 # Normalize features (use expected features if available)
+                                 expected_features = None
+                                 if hasattr(ai_predictor_bg.feature_engine, 'trained_feature_names'):
+                                     expected_features = ai_predictor_bg.feature_engine.trained_feature_names
+                                 scaled_features = ai_predictor_bg.feature_engine.normalize(features, expected_features=expected_features)
+                                 # Get the last row (most recent features) as entry features
+                                 if len(scaled_features) > 0:
+                                     entry_features_for_learning = scaled_features[-1:].flatten()  # Flatten to 1D array
+                             except Exception as e:
+                                 logger.debug(f"Could not extract entry features: {e}")
+                                 entry_features_for_learning = None
                                  
                     # Update Locals
                     ai_direction = ai_dir_bg
@@ -5095,14 +5377,73 @@ def run_bot():
         # 1. Fetch Initial Data (Blocking)
         market_data_task()
         
-        # 2. Train AI Models (Blocking)
+        # 2. Train AI Models (Blocking) - รอให้ train เสร็จก่อน
         # This ensures AI is ready BEFORE the dashboard pops up
+        print("📊 Fetching market data for training...")
         ai_task()
         
-        if COLORS_AVAILABLE:
-            print(f"{Fore.GREEN}✅ System Ready! Starting Dashboard...{Style.RESET_ALL}\n")
+        # 3. รอให้ AI train เสร็จก่อนแสดง dashboard
+        print("🧠 Waiting for AI training to complete...")
+        max_wait_time = 300  # รอสูงสุด 5 นาที
+        wait_start = time.time()
+        
+        for symbol in config.symbols:
+            ai_predictor = ai_predictors.get(symbol)
+            if ai_predictor and not ai_predictor.is_trained:
+                # ถ้ายังไม่ train ให้รอ
+                while not ai_predictor.is_trained:
+                    if time.time() - wait_start > max_wait_time:
+                        logger.warning(f"⚠️ Training timeout for {symbol}, proceeding anyway...")
+                        break
+                    
+                    # ตรวจสอบว่ามีข้อมูลเพียงพอหรือไม่
+                    if cached_df is not None and len(cached_df) > 2000:
+                        # ลอง train อีกครั้ง
+                        logger.info(f"🔄 Retrying training for {symbol}...")
+                        df_deep = get_candles(symbol, config.timeframe, 12000)  # Increased to 12000 for better accuracy
+                        if df_deep is not None and len(df_deep) > 2000:
+                            print(f"\n{'='*60}")
+                            print(f"🧠 RETRYING TRAINING FOR {symbol}")
+                            print(f"{'='*60}")
+                            ai_predictor.train(df_deep, epochs=20, verbose=True)
+                        else:
+                            # ใช้ข้อมูลที่มี
+                            print(f"\n{'='*60}")
+                            print(f"🧠 TRAINING FOR {symbol} (Using Available Data)")
+                            print(f"{'='*60}")
+                            ai_predictor.train(cached_df, epochs=20, verbose=True)
+                    
+                    # รอ 2 วินาทีก่อนตรวจสอบอีกครั้ง
+                    time.sleep(2)
+                    
+                    # แสดง progress
+                    elapsed = int(time.time() - wait_start)
+                    if COLORS_AVAILABLE:
+                        print(f"{Fore.YELLOW}⏳ Training in progress... ({elapsed}s){Style.RESET_ALL}", end='\r')
+                    else:
+                        print(f"⏳ Training in progress... ({elapsed}s)", end='\r')
+        
+        # Clear progress line
+        print(" " * 50, end='\r')
+        
+        # ตรวจสอบผลลัพธ์
+        all_trained = True
+        for symbol in config.symbols:
+            ai_predictor = ai_predictors.get(symbol)
+            if ai_predictor and not ai_predictor.is_trained:
+                all_trained = False
+                logger.warning(f"⚠️ {symbol}: AI training incomplete, but proceeding...")
+        
+        if all_trained:
+            if COLORS_AVAILABLE:
+                print(f"{Fore.GREEN}✅ AI Training Complete! Starting Dashboard...{Style.RESET_ALL}\n")
+            else:
+                print("✅ AI Training Complete! Starting Dashboard...\n")
         else:
-            print("✅ System Ready! Starting Dashboard...\n")
+            if COLORS_AVAILABLE:
+                print(f"{Fore.YELLOW}⚠️ Some AI models not trained, but starting dashboard anyway...{Style.RESET_ALL}\n")
+            else:
+                print("⚠️ Some AI models not trained, but starting dashboard anyway...\n")
 
         while True:
             # ==================================================================

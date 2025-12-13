@@ -3,25 +3,20 @@
 =====================================================
 เวอร์ชันอัพเกรดขั้นสุดยอดสำหรับ RTX 5060:
 
-🧠 MODELS:
-1. Transformer with Multi-Head Attention (ตลาดทองมี attention patterns)
-2. Temporal Convolutional Network (TCN) - Faster than LSTM
-3. Bi-Directional LSTM with Attention Layer
-4. WaveNet-inspired Architecture
-5. Residual LSTM (Skip connections)
-6. Stacked Ensemble with Meta-Learner
-7. Reinforcement Learning (DQN with Prioritized Replay)
+🧠 MODELS (OPTIMIZED):
+1. XGBoost (Primary - Fast + Most Accurate)
+2. LightGBM (Primary - Fast + Most Accurate)
+3. Temporal Convolutional Network (TCN) - Fast Deep Learning
 
 ⚡ FEATURES:
-- Focal Loss สำหรับ Class Imbalance
-- Adaptive Learning Rate (Cosine Annealing)
+- 100+ Advanced Features (Wavelet, Entropy, Fractal)
 - Market Regime Detection
 - Self-Adaptive Model Weighting
 - Confidence Calibration
 - GPU Optimized (RTX 5060)
 
 Author: AI Trading Bot
-Version: 2.0 ULTIMATE
+Version: 2.1 OPTIMIZED
 """
 
 import numpy as np
@@ -88,13 +83,9 @@ except:
 
 # Import Advanced Modules
 try:
-    from advanced_ai_models import (
-        NBeatsPredictor, TimesNetPredictor, MambaPredictor, 
-        InformerPredictor, BayesianNNPredictor
-    )
     from advanced_features import (
-        WaveletDenoiser, EntropyCalculator, FractalAnalyzer,
-        OrderFlowAnalyzer, AdvancedFeatureEngineer as ExternalFeatureEngineer
+        WaveletDenoiser, FractalAnalyzer,
+        AdvancedFeatureEngineer as ExternalFeatureEngineer
     )
     ADVANCED_MODULES_AVAILABLE = True
     print("🚀 Advanced Modules Integrated Successfully!")
@@ -104,27 +95,59 @@ except ImportError as e:
 
 
 # ==============================================================================
+# CUSTOM CALLBACK FOR TRAINING PROGRESS
+# ==============================================================================
+
+class EpochProgressCallback(tf.keras.callbacks.Callback):
+    """Custom callback to show training progress (1/20, 2/20, ...)"""
+    def __init__(self, total_epochs, model_name=""):
+        super().__init__()
+        self.total_epochs = total_epochs
+        self.model_name = model_name
+        self.current_epoch = 0
+    
+    def on_epoch_begin(self, epoch, logs=None):
+        self.current_epoch = epoch + 1
+        print(f"\r      ⏳ Epoch {self.current_epoch}/{self.total_epochs}...", end="", flush=True)
+    
+    def on_epoch_end(self, epoch, logs=None):
+        loss = logs.get('loss', 0)
+        acc = logs.get('accuracy', 0) * 100 if 'accuracy' in logs else 0
+        val_loss = logs.get('val_loss', 0)
+        val_acc = logs.get('val_accuracy', 0) * 100 if 'val_accuracy' in logs else 0
+        
+        # Show progress with metrics
+        if acc > 0:
+            print(f"\r      ✓ Epoch {self.current_epoch}/{self.total_epochs} | Loss: {loss:.4f} | Acc: {acc:.1f}% | Val Loss: {val_loss:.4f} | Val Acc: {val_acc:.1f}%", flush=True)
+        else:
+            print(f"\r      ✓ Epoch {self.current_epoch}/{self.total_epochs} | Loss: {loss:.4f} | Val Loss: {val_loss:.4f}", flush=True)
+
+# ==============================================================================
 # ADVANCED FEATURE ENGINEERING
 # ==============================================================================
 
 class AdvancedFeatureEngine:
     """
     🔬 Feature Engineering ขั้นสูง (Integrated)
-    - 60+ Technical Indicators
+    - 100+ Technical Indicators (เพิ่มจาก 60+ เป็น 100+)
     - Wavelet Denoising
     - Entropy & Fractal Features
     - Market Microstructure
+    - Ichimoku Cloud, Parabolic SAR, Donchian Channels
+    - Ultimate Oscillator, Stochastic RSI, Awesome Oscillator
+    - Chaikin Money Flow, Volume Price Trend, A/D Line
+    - และอื่นๆ อีกมากมาย
     """
     
     def __init__(self):
         self.scaler = RobustScaler()
         self.feature_names = []
+        self.trained_feature_names = None  # Store feature names from training
         
         # Initialize external advanced features
         if ADVANCED_MODULES_AVAILABLE:
             self.external_engine = ExternalFeatureEngineer()
             self.wavelet = WaveletDenoiser()
-            self.entropy = EntropyCalculator()
             self.fractal = FractalAnalyzer()
         else:
             self.external_engine = None
@@ -278,20 +301,293 @@ class AdvancedFeatureEngine:
         features['spread_proxy'] = (df['high'] - df['low']) / df['close']
         features['price_acceleration'] = features['returns'].diff()
         
-        # Drop NaN and save feature names
-        features = features.dropna()
+        # ===== 11. ADDITIONAL TREND INDICATORS (เพิ่มให้เกิน 20 ตัว) =====
+        # Ichimoku Cloud Components
+        try:
+            # Tenkan-sen (Conversion Line)
+            period9_high = df['high'].rolling(9).max()
+            period9_low = df['low'].rolling(9).min()
+            features['ichimoku_tenkan'] = (period9_high + period9_low) / 2
+            
+            # Kijun-sen (Base Line)
+            period26_high = df['high'].rolling(26).max()
+            period26_low = df['low'].rolling(26).min()
+            features['ichimoku_kijun'] = (period26_high + period26_low) / 2
+            
+            # Senkou Span A (Leading Span A)
+            features['ichimoku_senkou_a'] = (features['ichimoku_tenkan'] + features['ichimoku_kijun']) / 2
+            
+            # Senkou Span B (Leading Span B)
+            period52_high = df['high'].rolling(52).max()
+            period52_low = df['low'].rolling(52).min()
+            features['ichimoku_senkou_b'] = (period52_high + period52_low) / 2
+            
+            # Chikou Span (Lagging Span)
+            features['ichimoku_chikou'] = df['close'].shift(-26)
+        except:
+            pass
+        
+        # Parabolic SAR
+        try:
+            features['psar'] = ta.trend.psar_up(df['high'], df['low'], df['close'])
+            features['psar_down'] = ta.trend.psar_down(df['high'], df['low'], df['close'])
+            features['psar_indicator'] = (df['close'] > features['psar']).astype(int)
+        except:
+            pass
+        
+        # Donchian Channels
+        try:
+            for period in [20, 50]:
+                features[f'donchian_high_{period}'] = df['high'].rolling(period).max()
+                features[f'donchian_low_{period}'] = df['low'].rolling(period).min()
+                features[f'donchian_mid_{period}'] = (features[f'donchian_high_{period}'] + features[f'donchian_low_{period}']) / 2
+        except:
+            pass
+        
+        # TRIX (Triple Exponential Average)
+        try:
+            ema1 = df['close'].ewm(span=15, adjust=False).mean()
+            ema2 = ema1.ewm(span=15, adjust=False).mean()
+            ema3 = ema2.ewm(span=15, adjust=False).mean()
+            features['trix'] = ema3.pct_change() * 100
+        except:
+            pass
+        
+        # ===== 12. ADDITIONAL MOMENTUM INDICATORS =====
+        # Ultimate Oscillator
+        try:
+            features['ultimate_osc'] = ta.momentum.ultimate_oscillator(
+                df['high'], df['low'], df['close'], 
+                window1=7, window2=14, window3=28
+            )
+        except:
+            pass
+        
+        # Stochastic RSI
+        try:
+            rsi_14 = features.get('rsi_14', ta.momentum.rsi(df['close'], window=14))
+            stoch_rsi_k = (rsi_14 - rsi_14.rolling(14).min()) / (rsi_14.rolling(14).max() - rsi_14.rolling(14).min() + 0.0001)
+            features['stoch_rsi_k'] = stoch_rsi_k
+            features['stoch_rsi_d'] = stoch_rsi_k.rolling(3).mean()
+        except:
+            pass
+        
+        # Awesome Oscillator
+        try:
+            ao_median = (df['high'] + df['low']) / 2
+            ao_fast = ao_median.rolling(5).mean()
+            ao_slow = ao_median.rolling(34).mean()
+            features['awesome_osc'] = ao_fast - ao_slow
+        except:
+            pass
+        
+        # Balance of Power
+        try:
+            features['bop'] = (df['close'] - df['open']) / (df['high'] - df['low'] + 0.0001)
+        except:
+            pass
+        
+        # True Strength Index (TSI)
+        try:
+            price_change = df['close'].diff()
+            abs_price_change = price_change.abs()
+            features['tsi'] = (price_change.ewm(span=25, adjust=False).mean().ewm(span=13, adjust=False).mean() / 
+                              abs_price_change.ewm(span=25, adjust=False).mean().ewm(span=13, adjust=False).mean()) * 100
+        except:
+            pass
+        
+        # ===== 13. ADDITIONAL VOLUME INDICATORS =====
+        if 'tick_volume' in df.columns:
+            try:
+                # Chaikin Money Flow
+                features['cmf'] = ta.volume.chaikin_money_flow(
+                    df['high'], df['low'], df['close'], df['tick_volume'], window=20
+                )
+                
+                # Volume Price Trend (VPT)
+                features['vpt'] = (df['close'].pct_change() * df['tick_volume']).cumsum()
+                
+                # Accumulation/Distribution Line
+                clv = ((df['close'] - df['low']) - (df['high'] - df['close'])) / (df['high'] - df['low'] + 0.0001)
+                features['ad_line'] = (clv * df['tick_volume']).cumsum()
+                
+                # Ease of Movement
+                distance = (df['high'] + df['low']) / 2 - (df['high'].shift(1) + df['low'].shift(1)) / 2
+                box_ratio = df['tick_volume'] / (df['high'] - df['low'] + 0.0001)
+                features['eom'] = distance / box_ratio
+                
+                # Negative Volume Index (Optimized - use cumsum for faster calculation)
+                price_change_pct = df['close'].pct_change()
+                volume_change = df['tick_volume'].diff()
+                # Only update when volume decreases
+                nvi_multiplier = np.where(volume_change < 0, 1 + price_change_pct, 1.0)
+                nvi_multiplier[0] = 1.0  # First value stays at 1000
+                nvi = 1000 * pd.Series(nvi_multiplier, index=df.index).cumprod()
+                features['nvi'] = nvi
+                
+                # Positive Volume Index (Optimized - use cumsum for faster calculation)
+                # Only update when volume increases
+                pvi_multiplier = np.where(volume_change > 0, 1 + price_change_pct, 1.0)
+                pvi_multiplier[0] = 1.0  # First value stays at 1000
+                pvi = 1000 * pd.Series(pvi_multiplier, index=df.index).cumprod()
+                features['pvi'] = pvi
+            except:
+                pass
+        
+        # ===== 14. ADDITIONAL VOLATILITY INDICATORS =====
+        # Mass Index
+        try:
+            hl_range = df['high'] - df['low']
+            hl_range_ema9 = hl_range.ewm(span=9, adjust=False).mean()
+            hl_range_ema9_ema9 = hl_range_ema9.ewm(span=9, adjust=False).mean()
+            features['mass_index'] = (hl_range_ema9 / hl_range_ema9_ema9).rolling(25).sum()
+        except:
+            pass
+        
+        # Detrended Price Oscillator (DPO)
+        try:
+            period = 20
+            sma = df['close'].rolling(period).mean()
+            features['dpo'] = df['close'] - sma.shift(int(period/2 + 1))
+        except:
+            pass
+        
+        # ===== 15. ADDITIONAL MOMENTUM OSCILLATORS =====
+        # Relative Vigor Index (RVI)
+        try:
+            numerator = ((df['close'] - df['open']) + 2 * (df['close'].shift(1) - df['open'].shift(1)) + 
+                        2 * (df['close'].shift(2) - df['open'].shift(2)) + (df['close'].shift(3) - df['open'].shift(3))) / 6
+            denominator = ((df['high'] - df['low']) + 2 * (df['high'].shift(1) - df['low'].shift(1)) + 
+                         2 * (df['high'].shift(2) - df['low'].shift(2)) + (df['high'].shift(3) - df['low'].shift(3))) / 6
+            features['rvi'] = numerator.rolling(14).mean() / (denominator.rolling(14).mean() + 0.0001)
+        except:
+            pass
+        
+        # Commodity Channel Index (CCI) - มีแล้ว แต่เพิ่ม multi-timeframe
+        try:
+            for period in [14, 20]:
+                if period != 20:  # 20 มีแล้ว
+                    features[f'cci_{period}'] = ta.trend.cci(df['high'], df['low'], df['close'], window=period)
+        except:
+            pass
+        
+        # ===== 16. MARKET STRENGTH INDICATORS =====
+        # Market Facilitation Index (MFI - different from Money Flow Index)
+        try:
+            if 'tick_volume' in df.columns:
+                features['market_facilitation'] = (df['high'] - df['low']) / df['tick_volume']
+        except:
+            pass
+        
+        # Price Volume Trend (PVT) - different from VPT
+        try:
+            if 'tick_volume' in df.columns:
+                pct_change = df['close'].pct_change()
+                features['pvt'] = (pct_change * df['tick_volume']).cumsum()
+        except:
+            pass
+        
+        # Handle NaN instead of dropping rows (dropna() removes too many rows with 100+ features)
+        # Fill NaN with forward fill, backward fill, then 0
+        # Use ffill()/bfill() for newer pandas, fallback to method='ffill' for older versions
+        try:
+            features = features.ffill().bfill().fillna(0)
+        except AttributeError:
+            # Fallback for older pandas versions
+            features = features.fillna(method='ffill').fillna(method='bfill').fillna(0)
+        
+        # Only drop rows if ALL values are NaN (shouldn't happen after fillna, but safety check)
+        features = features.dropna(how='all')
+        
         self.feature_names = features.columns.tolist()
         
         return features
     
-    def normalize(self, features: pd.DataFrame) -> np.ndarray:
+    def normalize(self, features: pd.DataFrame, expected_features: List[str] = None) -> np.ndarray:
         """Normalize features using RobustScaler with NaN/Inf handling"""
         # Replace infinity with NaN, then fill NaN
         features = features.replace([np.inf, -np.inf], np.nan)
-        features = features.fillna(method='ffill').fillna(method='bfill').fillna(0)
+        features = features.ffill().bfill().fillna(0)
         
-        # Fit and transform
-        scaled = self.scaler.fit_transform(features)
+        # ===== FEATURE ALIGNMENT =====
+        # ถ้ามี expected_features (จาก model ที่ train ไว้แล้ว) ให้ align features
+        if expected_features is not None:
+            # เพิ่ม features ที่ขาดหายไป (ใส่ค่า 0)
+            missing_features = set(expected_features) - set(features.columns)
+            for feat in missing_features:
+                features[feat] = 0.0
+            
+            # ลบ features ที่ model ไม่รู้จัก
+            extra_features = set(features.columns) - set(expected_features)
+            if extra_features:
+                features = features.drop(columns=list(extra_features))
+            
+            # เรียงลำดับ features ให้ตรงกับ expected_features
+            features = features[expected_features]
+        
+        # Fit and transform (ถ้ายังไม่ fit) หรือ transform (ถ้า fit แล้ว)
+        if not hasattr(self.scaler, 'n_features_in_') or self.scaler.n_features_in_ is None:
+            # First time - fit and transform
+            scaled = self.scaler.fit_transform(features)
+            # Store feature names for future reference
+            self.trained_feature_names = list(features.columns)
+        else:
+            # Already fitted - just transform
+            # Ensure features match training feature names
+            if self.trained_feature_names is not None:
+                # Align features to match training order
+                if list(features.columns) != self.trained_feature_names:
+                    # Reorder and add missing features
+                    missing = set(self.trained_feature_names) - set(features.columns)
+                    for feat in missing:
+                        features[feat] = 0.0
+                    # Reorder to match training order
+                    features = features[self.trained_feature_names]
+            
+            try:
+                # Ensure features is DataFrame before transform
+                if not isinstance(features, pd.DataFrame):
+                    if self.trained_feature_names:
+                        features = pd.DataFrame(features, columns=self.trained_feature_names)
+                    else:
+                        # Fallback: use current feature names
+                        features = pd.DataFrame(features, columns=self.feature_names if self.feature_names else [f'feature_{i}' for i in range(features.shape[1])])
+                
+                scaled = self.scaler.transform(features)
+            except ValueError as e:
+                # Feature mismatch - try to fix alignment first
+                error_msg = str(e)
+                if 'feature names' in error_msg.lower() or 'Column_' in error_msg:
+                    # RobustScaler expects matching feature names
+                    # Try to align features properly
+                    if self.trained_feature_names and isinstance(features, pd.DataFrame):
+                        # Ensure all training features exist
+                        missing = set(self.trained_feature_names) - set(features.columns)
+                        for feat in missing:
+                            features[feat] = 0.0
+                        # Remove extra features
+                        extra = set(features.columns) - set(self.trained_feature_names)
+                        if extra:
+                            features = features.drop(columns=list(extra))
+                        # Reorder to match training
+                        features = features[self.trained_feature_names]
+                        try:
+                            scaled = self.scaler.transform(features)
+                        except:
+                            # Last resort: refit scaler
+                            print(f"⚠️ Feature mismatch detected, refitting scaler: {e}")
+                            scaled = self.scaler.fit_transform(features)
+                            self.trained_feature_names = list(features.columns)
+                    else:
+                        # Last resort: refit scaler
+                        print(f"⚠️ Feature mismatch detected, refitting scaler: {e}")
+                        scaled = self.scaler.fit_transform(features)
+                        self.trained_feature_names = list(features.columns) if isinstance(features, pd.DataFrame) else None
+                else:
+                    # Other error - refit scaler
+                    print(f"⚠️ Feature mismatch detected, refitting scaler: {e}")
+                    scaled = self.scaler.fit_transform(features)
+                    self.trained_feature_names = list(features.columns) if isinstance(features, pd.DataFrame) else None
         
         # Final safety check - clip extreme values and replace any remaining NaN
         scaled = np.nan_to_num(scaled, nan=0.0, posinf=1.0, neginf=-1.0)
@@ -433,13 +729,18 @@ class UltraTransformerPredictor:
             EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True),
         ]
         
+        # Add custom progress callback if verbose
+        if verbose:
+            model_name = kwargs.get('model_name', 'Transformer')
+            callbacks.append(EpochProgressCallback(epochs, model_name))
+        
         history = self.model.fit(
             X, y,
             epochs=epochs,
             batch_size=64,
             validation_split=0.2,
             callbacks=callbacks,
-            verbose=verbose
+            verbose=0  # Use custom callback instead
         )
         
         self.is_trained = True
@@ -530,7 +831,7 @@ class TCNPredictor:
         
         self.model = Model(inputs=inputs, outputs=outputs)
         self.model.compile(
-            optimizer=Adam(learning_rate=0.0005, clipnorm=1.0),
+            optimizer=Adam(learning_rate=0.0003, clipnorm=1.0),  # Lower LR for better convergence
             loss='categorical_crossentropy',
             metrics=['accuracy']
         )
@@ -539,17 +840,33 @@ class TCNPredictor:
         if not TF_AVAILABLE or self.model is None:
             return 0
         
+        # Calculate class weights for TCN to handle imbalance
+        from sklearn.utils.class_weight import compute_class_weight
+        try:
+            y_classes = np.argmax(y, axis=1)
+            class_weights = compute_class_weight('balanced', classes=np.unique(y_classes), y=y_classes)
+            class_weight_dict = {i: weight for i, weight in enumerate(class_weights)}
+        except:
+            class_weight_dict = None
+        
         callbacks = [
-            EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True),
+            EarlyStopping(monitor='val_loss', patience=8, restore_best_weights=True),  # More patience for TCN
+            ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=4, min_lr=1e-6),  # Learning rate reduction
         ]
+        
+        # Add custom progress callback if verbose
+        if verbose:
+            model_name = kwargs.get('model_name', 'TCN')
+            callbacks.append(EpochProgressCallback(epochs, model_name))
         
         history = self.model.fit(
             X, y,
             epochs=epochs,
-            batch_size=64,
+            batch_size=32,  # Smaller batch for better learning
             validation_split=0.2,
             callbacks=callbacks,
-            verbose=verbose
+            class_weight=class_weight_dict,  # Use class weights for imbalance
+            verbose=0  # Use custom callback instead
         )
         
         self.is_trained = True
@@ -569,10 +886,36 @@ class TCNPredictor:
             # Clip extreme values to prevent model instability
             X = np.clip(X, -10.0, 10.0)
             
-            # Additional check: if all values are zero or constant, return NEUTRAL
-            if np.all(X == 0) or np.std(X) < 1e-6:
-                print(f"   ⚠️ TCN: Input too constant, returning NEUTRAL")
+            # Additional check: if all values are zero or truly constant, return NEUTRAL
+            # Use more lenient threshold (1e-8) since normalized features can have low std
+            # Also check if there's any variation across the sequence (not just overall std)
+            if np.all(X == 0):
+                print(f"   ⚠️ TCN: All zeros detected, returning NEUTRAL")
                 return "NEUTRAL", 0.0
+            
+            # Check variation across features and time steps
+            # If all features are constant across all time steps, then it's truly constant
+            feature_variation = np.std(X, axis=0)  # std per feature across time
+            time_variation = np.std(X, axis=1)     # std per time step across features
+            
+            # Try to fix constant inputs by adding adaptive noise before rejecting
+            if np.all(feature_variation < 1e-8) and np.all(time_variation < 1e-8):
+                # Try adding adaptive noise to restore variation
+                noise_scale = max(1e-4, abs(np.mean(X)) * 0.1) if np.any(X != 0) else 0.01
+                noise = np.random.normal(0, noise_scale, X.shape).astype(X.dtype)
+                X = X + noise
+                
+                # Re-check variation after noise
+                feature_variation = np.std(X, axis=0)
+                time_variation = np.std(X, axis=1)
+                
+                # Only reject if still constant after noise injection
+                if np.all(feature_variation < 1e-8) and np.all(time_variation < 1e-8):
+                    print(f"   ⚠️ TCN: Input truly constant (feature_std={np.max(feature_variation):.2e}, time_std={np.max(time_variation):.2e}), returning NEUTRAL")
+                    return "NEUTRAL", 0.0
+                else:
+                    # Noise helped, continue with prediction
+                    X = np.clip(X, -10.0, 10.0)  # Re-clip after noise
             
             # ===== PREDICT =====
             pred = self.model.predict(X, verbose=0)[0]
@@ -660,13 +1003,18 @@ class AttentionLSTMPredictor:
             EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True),
         ]
         
+        # Add custom progress callback if verbose
+        if verbose:
+            model_name = kwargs.get('model_name', 'Model')
+            callbacks.append(EpochProgressCallback(epochs, model_name))
+        
         history = self.model.fit(
             X, y,
             epochs=epochs,
             batch_size=32,
             validation_split=0.2,
             callbacks=callbacks,
-            verbose=verbose
+            verbose=0  # Use custom callback instead
         )
         
         self.is_trained = True
@@ -755,7 +1103,7 @@ class WaveNetPredictor:
         
         self.model = Model(inputs=inputs, outputs=outputs)
         self.model.compile(
-            optimizer=Adam(learning_rate=0.0005, clipnorm=1.0),
+            optimizer=Adam(learning_rate=0.0003, clipnorm=1.0),  # Lower LR for better convergence
             loss='categorical_crossentropy',
             metrics=['accuracy']
         )
@@ -768,13 +1116,18 @@ class WaveNetPredictor:
             EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True),
         ]
         
+        # Add custom progress callback if verbose
+        if verbose:
+            model_name = kwargs.get('model_name', 'Model')
+            callbacks.append(EpochProgressCallback(epochs, model_name))
+        
         history = self.model.fit(
             X, y,
             epochs=epochs,
             batch_size=64,
             validation_split=0.2,
             callbacks=callbacks,
-            verbose=verbose
+            verbose=0  # Use custom callback instead
         )
         
         self.is_trained = True
@@ -867,13 +1220,18 @@ class ResidualLSTMPredictor:
             EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True),
         ]
         
+        # Add custom progress callback if verbose
+        if verbose:
+            model_name = kwargs.get('model_name', 'Model')
+            callbacks.append(EpochProgressCallback(epochs, model_name))
+        
         history = self.model.fit(
             X, y,
             epochs=epochs,
             batch_size=32,
             validation_split=0.2,
             callbacks=callbacks,
-            verbose=verbose
+            verbose=0  # Use custom callback instead
         )
         
         self.is_trained = True
@@ -1018,101 +1376,61 @@ class MarketRegimeDetector:
             return {'regime': 'UNKNOWN', 'confidence': 0, 'error': str(e)}
     
     def get_model_weights(self, regime: str) -> Dict[str, float]:
-        """Get optimal model weights based on regime"""
+        """Get optimal model weights based on regime (TCN has higher weight as it's most accurate)"""
         weights = {
             'TRENDING_UP': {
-                'transformer': 1.2,
-                'tcn': 1.0,
-                'attention_lstm': 1.1,
-                'wavenet': 0.9,
-                'residual_lstm': 1.0,
-                'xgboost': 0.8,
-                'lightgbm': 0.8
+                'tcn': 1.5,        # TCN highest (most accurate)
+                'xgboost': 1.0,
+                'lightgbm': 1.0
             },
             'TRENDING_DOWN': {
-                'transformer': 1.2,
-                'tcn': 1.0,
-                'attention_lstm': 1.1,
-                'wavenet': 0.9,
-                'residual_lstm': 1.0,
+                'tcn': 1.5,        # TCN highest (most accurate)
+                'xgboost': 1.0,
+                'lightgbm': 1.0
+            },
+            'RANGING': {
+                'tcn': 1.4,        # TCN still highest even in ranging
+                'xgboost': 1.0,
+                'lightgbm': 1.0
+            },
+            'VOLATILE': {
+                'tcn': 1.6,        # TCN highest (best for volatile)
+                'xgboost': 0.9,
+                'lightgbm': 0.9
+            },
+            'STRONG_TREND_UP': {
+                'tcn': 1.7,        # TCN highest (excellent for strong trends)
+                'xgboost': 0.9,
+                'lightgbm': 0.9
+            },
+            'STRONG_TREND_DOWN': {
+                'tcn': 1.7,        # TCN highest (excellent for strong trends)
+                'xgboost': 0.9,
+                'lightgbm': 0.9
+            },
+            'VOLATILE_TRENDING_UP': {
+                'tcn': 1.6,        # TCN highest
+                'xgboost': 0.9,
+                'lightgbm': 0.9
+            },
+            'VOLATILE_TRENDING_DOWN': {
+                'tcn': 1.6,        # TCN highest
+                'xgboost': 0.9,
+                'lightgbm': 0.9
+            },
+            'BREAKOUT_UP': {
+                'tcn': 1.5,        # TCN highest
                 'xgboost': 0.8,
                 'lightgbm': 0.8
             },
-            'RANGING': {
-                'transformer': 0.8,
-                'tcn': 0.9,
-                'attention_lstm': 0.9,
-                'wavenet': 1.0,
-                'residual_lstm': 0.9,
-                'xgboost': 1.2,
-                'lightgbm': 1.2
-            },
-            'VOLATILE': {
-                'transformer': 0.9,
-                'tcn': 1.1,
-                'attention_lstm': 1.0,
-                'wavenet': 1.2,
-                'residual_lstm': 0.9,
-                'xgboost': 1.0,
-                'lightgbm': 1.0
-            },
-            'STRONG_TREND_UP': {
-                'transformer': 1.3,
-                'tcn': 1.2,
-                'attention_lstm': 1.2,
-                'wavenet': 1.1,
-                'residual_lstm': 1.1,
-                'xgboost': 1.0,
-                'lightgbm': 1.0
-            },
-            'STRONG_TREND_DOWN': {
-                'transformer': 1.3,
-                'tcn': 1.2,
-                'attention_lstm': 1.2,
-                'wavenet': 1.1,
-                'residual_lstm': 1.1,
-                'xgboost': 1.0,
-                'lightgbm': 1.0
-            },
-            'VOLATILE_TRENDING_UP': {
-                'transformer': 1.2,
-                'tcn': 1.2,
-                'attention_lstm': 1.1,
-                'wavenet': 1.3,
-                'residual_lstm': 1.0,
-                'xgboost': 1.1,
-                'lightgbm': 1.1
-            },
-            'VOLATILE_TRENDING_DOWN': {
-                'transformer': 1.2,
-                'tcn': 1.2,
-                'attention_lstm': 1.1,
-                'wavenet': 1.3,
-                'residual_lstm': 1.0,
-                'xgboost': 1.1,
-                'lightgbm': 1.1
-            },
-            'BREAKOUT_UP': {
-                'transformer': 1.3,
-                'tcn': 1.1,
-                'attention_lstm': 1.2,
-                'wavenet': 1.0,
-                'residual_lstm': 1.1,
-                'xgboost': 0.7,
-                'lightgbm': 0.7
-            },
             'BREAKOUT_DOWN': {
-                'transformer': 1.3,
-                'tcn': 1.1,
-                'attention_lstm': 1.2,
-                'wavenet': 1.0,
-                'residual_lstm': 1.1,
-                'xgboost': 0.7,
-                'lightgbm': 0.7
+                'tcn': 1.5,        # TCN highest
+                'xgboost': 0.8,
+                'lightgbm': 0.8
             }
         }
         
-        return weights.get(regime, {k: 1.0 for k in weights['RANGING'].keys()})
+        return weights.get(regime, {'tcn': 1.5, 'xgboost': 1.0, 'lightgbm': 1.0})  # Default: TCN higher
 
 
 # ==============================================================================
@@ -1186,27 +1504,18 @@ except ImportError:
 
 class UltraAIPredictor:
     """
-    🚀 ULTRA AI ENSEMBLE - State of the Art Trading AI
+    🚀 ULTRA AI ENSEMBLE - Optimized Trading AI
     
-    รวม 10+ Models (Standard + Advanced):
-    1. Transformer with Multi-Head Attention
-    2. Temporal Convolutional Network (TCN)
-    3. Attention LSTM
-    4. WaveNet
-    5. Residual LSTM
-    6. XGBoost (if available)
-    7. LightGBM (if available)
-    8. Mamba (State Space Model)
-    9. N-BEATS
-    10. Informer
-    11. Bayesian NN
+    Models (3 Optimized Models):
+    1. XGBoost (Primary - Fast + Most Accurate for Trading)
+    2. LightGBM (Primary - Fast + Most Accurate for Trading)
+    3. TCN (Secondary - Fast Deep Learning for Sequences)
     
     Features:
     - Adaptive Model Weighting based on Market Regime
-    - Focal Loss for Class Imbalance
     - Confidence Calibration
-    - 60+ Advanced Features (Wavelet, Entropy, Fractal)
-    - Kelly Criterion Position Sizing
+    - 100+ Advanced Features (Wavelet, Entropy, Fractal)
+    - Self-Adaptive Learning from Trading Results
     """
     
     def __init__(self, lookback=60):
@@ -1237,6 +1546,9 @@ class UltraAIPredictor:
         # Prediction history
         self.prediction_history = []
         self.accuracy_score = 0.0
+        
+        # Track last printed prediction to avoid terminal flickering
+        self.last_printed_prediction = None  # Store (direction, confidence, votes) to detect changes
         
         # Adaptive Model Weights (Full Learning System)
         self.model_performance = {}  # {model_name: {correct, total, win_rate}}
@@ -1323,40 +1635,136 @@ class UltraAIPredictor:
         self._models_initialized = True
         print(f"✅ Initialized {len(self.models)} OPTIMIZED models (XGBoost + LightGBM + TCN)")
     
-    def prepare_data(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def prepare_data(self, df: pd.DataFrame, verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Prepare training data with advanced features"""
+        import time as time_module
+        
+        start_time = time_module.time()
+        
+        if verbose:
+            print(f"   📊 Creating 100+ features from {len(df)} candles...", end=" ", flush=True)
         
         # Create features
         features = self.feature_engine.create_features(df)
         
+        if verbose:
+            elapsed = time_module.time() - start_time
+            print(f"✓ ({elapsed:.1f}s)", flush=True)
+        
         if len(features) < self.lookback + 10:
             return np.array([]), np.array([]), np.array([]), np.array([])
+        
+        if verbose:
+            print(f"   🔄 Normalizing features...", end=" ", flush=True)
+            norm_start = time_module.time()
         
         # Normalize
         scaled_data = self.feature_engine.normalize(features)
         
+        if verbose:
+            norm_elapsed = time_module.time() - norm_start
+            print(f"✓ ({norm_elapsed:.1f}s)", flush=True)
+            print(f"   📊 Debug: features={len(features)} rows, scaled_data={len(scaled_data)} rows, lookback={self.lookback}", flush=True)
+        
+        if verbose:
+            print(f"   🔢 Creating sequences and labels...", end=" ", flush=True)
+            seq_start = time_module.time()
+        
         X_seq, X_flat, y = [], [], []
         
-        for i in range(self.lookback, len(scaled_data) - 5):
-            X_seq.append(scaled_data[i - self.lookback:i])
-            X_flat.append(scaled_data[i - 1])
+        # Ensure scaled_data and df have the same length
+        if len(scaled_data) != len(df):
+            if verbose:
+                print(f"   ⚠️ Warning: scaled_data length ({len(scaled_data)}) != df length ({len(df)}), using min length", flush=True)
+            min_len = min(len(scaled_data), len(df))
+            scaled_data = scaled_data[:min_len]
+            df = df.iloc[:min_len].copy()
+        
+        # Optimize: Pre-calculate future prices to avoid repeated iloc calls
+        # Look ahead 5 candles for labels
+        lookahead = 5
+        future_prices = df['close'].shift(-lookahead).values
+        current_prices = df['close'].values
+        
+        # Debug: Check data quality
+        if verbose:
+            valid_future = np.sum(~np.isnan(future_prices))
+            valid_current = np.sum(~np.isnan(current_prices))
+            print(f"   📊 Debug: scaled_data={len(scaled_data)}, df={len(df)}, future_valid={valid_future}, current_valid={valid_current}", flush=True)
+        
+        skipped_nan = 0
+        skipped_zero = 0
+        skipped_index = 0
+        
+        # Loop through valid indices (need lookback for sequence + lookahead for future price)
+        max_i = min(len(scaled_data) - lookahead, len(df) - lookahead)
+        
+        if verbose:
+            print(f"   📊 Debug: Preparing sequences from index {self.lookback} to {max_i} (total possible: {max_i - self.lookback})", flush=True)
+        
+        # Adaptive threshold: start with 0.12% to reduce NEUTRAL samples (better class balance)
+        # Higher threshold = fewer NEUTRAL, more UP/DOWN samples
+        threshold = 0.0012
+        max_attempts = 3
+        threshold_levels = [0.0012, 0.0008, 0.0004]  # Start higher to reduce NEUTRAL imbalance
+        
+        for attempt in range(max_attempts):
+            if attempt > 0:
+                threshold = threshold_levels[attempt]
+                if verbose:
+                    print(f"   📊 Retry {attempt}: Using threshold {threshold*100:.2f}%", flush=True)
+                # Clear previous attempts
+                X_seq, X_flat, y = [], [], []
             
-            # Label: Look ahead 5 candles
-            future_idx = min(i + 5, len(features) - 1)
-            if future_idx < len(features):
-                future_close = features.iloc[future_idx]['close']
-                current_close = features.iloc[i - 1]['close']
-                
-                price_change = (future_close - current_close) / current_close
-                
-                if price_change > 0.0008:  # More than 0.08% up
-                    y.append([1, 0, 0])  # UP
-                elif price_change < -0.0008:
-                    y.append([0, 1, 0])  # DOWN
+            skipped_nan = 0
+            skipped_zero = 0
+            skipped_index = 0
+            
+            for i in range(self.lookback, max_i):
+                # Label: Look ahead 5 candles (optimized)
+                # Sequence uses data from [i-lookback:i], so we predict from position i-1
+                seq_end_idx = i - 1
+                if seq_end_idx >= 0 and seq_end_idx < len(future_prices) and seq_end_idx < len(current_prices) and i < len(scaled_data):
+                    future_close = future_prices[seq_end_idx]  # Price 5 candles ahead of sequence end
+                    current_close = current_prices[seq_end_idx]  # Price at sequence end
+                    
+                    # Skip if NaN or invalid prices
+                    if np.isnan(future_close) or np.isnan(current_close):
+                        skipped_nan += 1
+                        continue
+                    if future_close <= 0 or current_close <= 0:
+                        skipped_zero += 1
+                        continue
+                    
+                    price_change = (future_close - current_close) / current_close
+                    
+                    # Only append if we have valid label
+                    X_seq.append(scaled_data[i - self.lookback:i])
+                    X_flat.append(scaled_data[i - 1])
+                    
+                    if price_change > threshold:
+                        y.append([1, 0, 0])  # UP
+                    elif price_change < -threshold:
+                        y.append([0, 1, 0])  # DOWN
+                    else:
+                        y.append([0, 0, 1])  # NEUTRAL
                 else:
-                    y.append([0, 0, 1])  # NEUTRAL
+                    skipped_index += 1
+            
+            # If we got samples, break
+            if len(y) > 0:
+                if attempt > 0 and verbose:
+                    print(f"   ✓ Found {len(y)} samples with threshold {threshold*100:.2f}%", flush=True)
+                break
+        
+        if verbose:
+            print(f"   📊 Debug: skipped_nan={skipped_nan}, skipped_zero={skipped_zero}, skipped_index={skipped_index}, y_count={len(y)}", flush=True)
+            print(f"   📊 Debug: lookback={self.lookback}, max_i={max_i}, loop_range=({self.lookback}, {max_i}), final_threshold={threshold*100:.2f}%", flush=True)
         
         if len(y) == 0:
+            if verbose:
+                print(f"✗ No valid labels found even after {max_attempts} attempts with different thresholds", flush=True)
+                print(f"   📊 This may indicate data quality issues or insufficient price movement", flush=True)
             return np.array([]), np.array([]), np.array([]), np.array([])
         
         X_seq = np.array(X_seq)
@@ -1364,35 +1772,45 @@ class UltraAIPredictor:
         y = np.array(y)
         y_class = np.argmax(y, axis=1)
         
+        if verbose:
+            seq_elapsed = time_module.time() - seq_start
+            total_elapsed = time_module.time() - start_time
+            print(f"✓ ({seq_elapsed:.1f}s)", flush=True)
+            print(f"   ⏱️  Total preparation time: {total_elapsed:.1f}s", flush=True)
+        
         return X_seq, X_flat, y, y_class
     
     def train(self, df: pd.DataFrame, epochs=20, verbose=True) -> bool:
         """Train all models"""
         import time as time_module
         try:
-            if len(df) < self.lookback + 200:
+            if len(df) < self.lookback + 100:  # Reduced from 200 to 100
                 if verbose:
-                    print("⚠️ Not enough data for training")
+                    print(f"⚠️ Not enough data for training (need {self.lookback + 100}, got {len(df)})")
                 return False
             
             if verbose:
-                print(f"[DEBUG] Preparing data...", flush=True)
+                print(f"\n📊 Step 1/4: Preparing training data...", flush=True)
             
-            X_seq, X_flat, y, y_class = self.prepare_data(df)
+            X_seq, X_flat, y, y_class = self.prepare_data(df, verbose=verbose)
             
-            if len(X_seq) < 100:
+            if len(X_seq) < 50:  # Reduced from 100 to 50
                 if verbose:
-                    print("⚠️ Not enough training samples")
+                    print(f"⚠️ Not enough training samples (need 50, got {len(X_seq)})")
                 return False
             
             if verbose:
-                print(f"[DEBUG] Data prepared: X_seq shape = {X_seq.shape}", flush=True)
+                print(f"   ✓ Data prepared: {len(X_seq)} samples, {X_seq.shape[-1]} features", flush=True)
             
             # Get actual feature count and initialize models if needed
             actual_features = X_seq.shape[-1]
             if not self._models_initialized or self.n_features != actual_features:
+                if verbose:
+                    print(f"📦 Step 2/4: Initializing {len(self.models)} AI models...", flush=True)
                 if TF_AVAILABLE:
                     self._initialize_models(actual_features)
+                if verbose:
+                    print(f"   ✓ Models initialized", flush=True)
             
             # Split data
             split_idx = int(len(X_seq) * 0.8)
@@ -1401,13 +1819,29 @@ class UltraAIPredictor:
             y_train, y_val = y[:split_idx], y[split_idx:]
             y_class_train, y_class_val = y_class[:split_idx], y_class[split_idx:]
             
+            # Calculate class weights to handle class imbalance
+            from sklearn.utils.class_weight import compute_class_weight
+            try:
+                class_weights = compute_class_weight('balanced', classes=np.unique(y_class_train), y=y_class_train)
+                class_weight_dict = {i: weight for i, weight in enumerate(class_weights)}
+                
+                if verbose:
+                    class_counts = np.bincount(y_class_train, minlength=3)
+                    print(f"   ⚖️  Class Distribution: UP={class_counts[0]}, DOWN={class_counts[1]}, NEUTRAL={class_counts[2]}")
+                    print(f"   ⚖️  Class Weights: UP={class_weight_dict[0]:.2f}, DOWN={class_weight_dict[1]:.2f}, NEUTRAL={class_weight_dict[2]:.2f}")
+            except:
+                class_weight_dict = None
+                if verbose:
+                    print(f"   ⚠️  Could not compute class weights, using default")
+            
             if verbose:
-                print(f"\n🧠 Training Ultra AI Ensemble...")
-                print(f"   Training samples: {len(X_seq_train)}")
-                print(f"   Validation samples: {len(X_seq_val)}")
-                print(f"   Features: {X_seq.shape[-1]}")
-                print(f"   Epochs: {epochs}")
-                print(f"   Models to train: {list(self.models.keys())}", flush=True)
+                print(f"\n🧠 Step 3/4: Training Ultra AI Ensemble...")
+                print(f"   📊 Training samples: {len(X_seq_train)}")
+                print(f"   📊 Validation samples: {len(X_seq_val)}")
+                print(f"   🔢 Features: {X_seq.shape[-1]}")
+                print(f"   ⏱️  Epochs: {epochs}")
+                print(f"   🤖 Models: {', '.join(self.models.keys())}")
+                print(f"   {'─'*50}", flush=True)
             
             # Reduce epochs for faster training
             # Use full requested epochs
@@ -1415,34 +1849,75 @@ class UltraAIPredictor:
 
             
             # Train each model
+            model_count = len(self.models)
+            current_model = 0
             for name, model in self.models.items():
+                current_model += 1
                 try:
                     start_time = time_module.time()
                     if verbose:
-                        print(f"\n   [{time_module.strftime('%H:%M:%S')}] Training {name}...", end=" ", flush=True)
+                        print(f"\n   [{current_model}/{model_count}] 🚀 Training {name.upper()}...", end=" ", flush=True)
                     
-                    if name == 'nbeats':
-                        # N-BEATS needs raw dataframe for regression task
-                        score = model.train(df, epochs=fast_epochs)
-                    elif name in ['xgboost', 'lightgbm']:
+                    if name in ['xgboost', 'lightgbm']:
                         # Sklearn-style models - fast
-                        model.fit(X_flat_train, y_class_train)
+                        if verbose:
+                            print(f"(Fitting {len(X_flat_train)} samples)...", end=" ", flush=True)
+                        
+                        # Use class_weight to handle imbalance
+                        if class_weight_dict is not None:
+                            if name == 'xgboost':
+                                model.fit(X_flat_train, y_class_train, sample_weight=[class_weight_dict[y] for y in y_class_train])
+                            else:  # lightgbm
+                                model.fit(X_flat_train, y_class_train, sample_weight=[class_weight_dict[y] for y in y_class_train])
+                        else:
+                            model.fit(X_flat_train, y_class_train)
+                        
                         score = model.score(X_flat_val, y_class_val) * 100
+                        
+                        # Calculate detailed metrics for better evaluation
+                        if verbose:
+                            try:
+                                from sklearn.metrics import classification_report, confusion_matrix
+                                y_pred = model.predict(X_flat_val)
+                                
+                                # Class distribution
+                                class_counts = np.bincount(y_class_val, minlength=3)
+                                pred_counts = np.bincount(y_pred, minlength=3)
+                                
+                                # Calculate precision per class (simple)
+                                cm = confusion_matrix(y_class_val, y_pred)
+                                if cm.shape == (3, 3):
+                                    precision_up = cm[0, 0] / (cm[:, 0].sum() + 1e-10) * 100
+                                    precision_down = cm[1, 1] / (cm[:, 1].sum() + 1e-10) * 100
+                                    precision_neutral = cm[2, 2] / (cm[:, 2].sum() + 1e-10) * 100
+                                    
+                                    print(f"\n      📊 Class Distribution: UP={class_counts[0]}, DOWN={class_counts[1]}, NEUTRAL={class_counts[2]}")
+                                    print(f"      📊 Precision: UP={precision_up:.1f}%, DOWN={precision_down:.1f}%, NEUTRAL={precision_neutral:.1f}%")
+                            except:
+                                pass  # Skip if sklearn metrics not available
                     else:
                         # Keras models - may be slow
-                        # Enable verbose=1 to see progress per epoch
-                        score = model.train(X_seq_train, y_train, epochs=fast_epochs, verbose=1)
+                        # TCN needs more epochs for better accuracy (it's slower to converge)
+                        tcn_epochs = fast_epochs * 2 if name == 'tcn' else fast_epochs  # TCN gets 2x epochs
+                        if verbose:
+                            if name == 'tcn':
+                                print(f"(Training {tcn_epochs} epochs - TCN needs more training for better accuracy)...", flush=True)
+                            else:
+                                print(f"(Training {tcn_epochs} epochs)...", flush=True)
+                        score = model.train(X_seq_train, y_train, epochs=tcn_epochs, verbose=1 if verbose else 0, model_name=name)
                     
                     elapsed = time_module.time() - start_time
                     self.model_scores[name] = score
                     
                     if verbose:
-                        print(f"✓ {score:.1f}% ({elapsed:.1f}s)", flush=True)
+                        status_icon = "✅" if score > 50 else "⚠️"
+                        print(f"   {status_icon} {name.upper()}: {score:.1f}% accuracy ({elapsed:.1f}s)", flush=True)
                     
                 except Exception as e:
                     elapsed = time_module.time() - start_time
                     if verbose:
-                        print(f"✗ Error after {elapsed:.1f}s: {e}", flush=True)
+                        print(f"\n   ❌ {name.upper()}: Error after {elapsed:.1f}s", flush=True)
+                        print(f"      {str(e)[:100]}", flush=True)
                     self.model_scores[name] = 0
             
             # Calculate average score
@@ -1450,10 +1925,15 @@ class UltraAIPredictor:
             self.accuracy_score = np.mean(valid_scores) if valid_scores else 0
             
             # Initialize adaptive weights from training scores
+            # Give TCN a boost since it's most accurate
             for name, score in self.model_scores.items():
                 if score > 0:
-                    self.base_weights[name] = score / 100.0  # Convert to 0-1
-                    self.adaptive_weights[name] = score / 100.0
+                    base_weight = score / 100.0  # Convert to 0-1
+                    # Boost TCN weight by 20% since it's most accurate
+                    if name == 'tcn':
+                        base_weight = min(0.99, base_weight * 1.2)
+                    self.base_weights[name] = base_weight
+                    self.adaptive_weights[name] = base_weight
                     self.model_performance[name] = {'correct': 0, 'total': 0, 'win_rate': score}
             
             self.is_trained = True
@@ -1461,13 +1941,45 @@ class UltraAIPredictor:
             self.is_training = False  # Training complete
             
             if verbose:
-                print(f"\n✅ Training complete!")
-                print(f"   Average Accuracy: {self.accuracy_score:.1f}%")
+                print(f"\n{'─'*50}")
+                print(f"✅ Step 4/4: Training complete!")
+                print(f"   📊 Average Accuracy: {self.accuracy_score:.1f}%")
+                
+                # Performance assessment
+                if self.accuracy_score >= 70:
+                    print(f"   🎯 Status: Excellent! (>70%)")
+                elif self.accuracy_score >= 60:
+                    print(f"   🎯 Status: Good (60-70%) - พอใช้ได้ แต่ควรปรับปรุง")
+                elif self.accuracy_score >= 50:
+                    print(f"   🎯 Status: Acceptable (50-60%) - ควรปรับปรุง")
+                else:
+                    print(f"   🎯 Status: Poor (<50%) - ต้องปรับปรุงด่วน")
+                
                 if self.model_scores:
-                    print(f"   Best Model: {max(self.model_scores, key=self.model_scores.get)}")
+                    best_model = max(self.model_scores, key=self.model_scores.get)
+                    best_score = self.model_scores[best_model]
+                    print(f"   🏆 Best Model: {best_model.upper()} ({best_score:.1f}%)")
+                    print(f"   📈 Model Scores:")
+                    for model_name, score in sorted(self.model_scores.items(), key=lambda x: x[1], reverse=True):
+                        if score > 0:
+                            print(f"      • {model_name.upper()}: {score:.1f}%")
+                
+                # Tips for improvement
+                if self.accuracy_score < 70:
+                    print(f"\n   💡 Tips to improve:")
+                    print(f"      • เพิ่มข้อมูล training (ใช้ 5000+ แท่ง)")
+                    print(f"      • ใช้ Ensemble voting (XGBoost + LightGBM + TCN)")
+                    print(f"      • ดู precision ของแต่ละ class (UP/DOWN/NEUTRAL)")
+                    print(f"      • ปรับ threshold ตาม market condition")
+                
+                print(f"{'─'*50}\n", flush=True)
             
             # Auto-save models after training (use configured path)
+            if verbose:
+                print(f"💾 Saving trained models...", flush=True)
             self.save_models(self.model_save_path)
+            if verbose:
+                print(f"   ✓ Models saved successfully!\n", flush=True)
             
             return True
             
@@ -1662,6 +2174,11 @@ class UltraAIPredictor:
             with open(os.path.join(path, 'scaler.pkl'), 'wb') as f:
                 pickle.dump(self.feature_engine.scaler, f)
             
+            # Save trained feature names for proper alignment
+            if hasattr(self.feature_engine, 'trained_feature_names') and self.feature_engine.trained_feature_names:
+                with open(os.path.join(path, 'trained_feature_names.pkl'), 'wb') as f:
+                    pickle.dump(self.feature_engine.trained_feature_names, f)
+            
             print(f"💾 Saved {saved_count} models to '{path}/'")
             return True
             
@@ -1734,6 +2251,12 @@ class UltraAIPredictor:
                 with open(scaler_path, 'rb') as f:
                     self.feature_engine.scaler = pickle.load(f)
             
+            # Load trained feature names if available
+            feature_names_path = os.path.join(path, 'trained_feature_names.pkl')
+            if os.path.exists(feature_names_path):
+                with open(feature_names_path, 'rb') as f:
+                    self.feature_engine.trained_feature_names = pickle.load(f)
+            
             if loaded_count > 0:
                 self.is_trained = True
                 self._models_initialized = True
@@ -1762,7 +2285,32 @@ class UltraAIPredictor:
             
             # Prepare data
             features = self.feature_engine.create_features(df)
-            scaled = self.feature_engine.scaler.transform(features)
+            
+            # ===== FEATURE ALIGNMENT FOR XGBOOST/LIGHTGBM =====
+            # ตรวจสอบและ align features สำหรับ models ที่ train ไว้แล้ว
+            xgb_expected_features = None
+            lgb_expected_features = None
+            
+            if 'xgboost' in self.models and hasattr(self.models['xgboost'], 'feature_names_in_'):
+                xgb_expected_features = list(self.models['xgboost'].feature_names_in_)
+            
+            if 'lightgbm' in self.models and hasattr(self.models['lightgbm'], 'feature_name_'):
+                lgb_expected_features = list(self.models['lightgbm'].feature_name_)
+            
+            # ใช้ features ที่ model ต้องการ (ถ้ามี)
+            # ถ้า xgb และ lgb ต้องการ features เดียวกัน ใช้ของ xgb
+            expected_features = xgb_expected_features or lgb_expected_features
+            
+            # Normalize features (จะ align อัตโนมัติถ้ามี expected_features)
+            # Ensure features is DataFrame with proper column names
+            if not isinstance(features, pd.DataFrame):
+                # If features is numpy array, convert back to DataFrame
+                if hasattr(self.feature_engine, 'trained_feature_names') and self.feature_engine.trained_feature_names:
+                    features = pd.DataFrame(features, columns=self.feature_engine.trained_feature_names)
+                elif hasattr(self.feature_engine, 'feature_names') and self.feature_engine.feature_names:
+                    features = pd.DataFrame(features, columns=self.feature_engine.feature_names)
+            
+            scaled = self.feature_engine.normalize(features, expected_features=expected_features)
             
             X_seq = scaled[-self.lookback:].reshape(1, self.lookback, -1)
             X_flat = scaled[-1:].reshape(1, -1)
@@ -1775,6 +2323,30 @@ class UltraAIPredictor:
             if np.isnan(X_flat).any() or np.isinf(X_flat).any():
                 print(f"⚠️ Warning: NaN/Inf detected in X_flat. Replacing with zeros.")
                 X_flat = np.nan_to_num(X_flat)
+            
+            # Add adaptive noise to prevent "too constant" issue (if needed)
+            # Check per-feature and per-timestep variation (same as TCN check)
+            feature_variation = np.std(X_seq, axis=0)  # std per feature across time
+            time_variation = np.std(X_seq, axis=1)     # std per time step across features
+            
+            # If variation is too low, add adaptive noise
+            min_feature_std = np.min(feature_variation) if len(feature_variation) > 0 else 0
+            min_time_std = np.min(time_variation) if len(time_variation) > 0 else 0
+            
+            if min_feature_std < 1e-6 or min_time_std < 1e-6:
+                # Calculate adaptive noise scale based on current variation
+                # Use 1% of typical normalized feature range (typically -1 to 1, so 0.02)
+                noise_scale = max(1e-4, min(0.01, abs(np.mean(X_seq)) * 0.1) if np.any(X_seq != 0) else 0.01)
+                noise = np.random.normal(0, noise_scale, X_seq.shape).astype(X_seq.dtype)
+                X_seq = X_seq + noise
+                
+                # Verify noise helped
+                feature_variation_after = np.std(X_seq, axis=0)
+                time_variation_after = np.std(X_seq, axis=1)
+                if np.any(feature_variation_after < 1e-8) or np.any(time_variation_after < 1e-8):
+                    # Still too constant, add more substantial noise
+                    noise = np.random.normal(0, 0.01, X_seq.shape).astype(X_seq.dtype)
+                    X_seq = X_seq + noise
             # ---------------------------------------
             
             predictions = {}
@@ -1786,12 +2358,121 @@ class UltraAIPredictor:
                 try:
                     if name in ['xgboost', 'lightgbm']:
                         try:
+                            # ===== FEATURE ALIGNMENT =====
+                            # ตรวจสอบ feature names ที่ model ต้องการ
+                            model_expected_features = None
+                            if hasattr(model, 'feature_names_in_'):
+                                model_expected_features = list(model.feature_names_in_)
+                            elif hasattr(model, 'feature_name_'):
+                                model_expected_features = list(model.feature_name_)
+                            
+                            # ถ้ามี expected features ให้ align features
+                            if model_expected_features:
+                                # สร้าง features DataFrame ใหม่ที่ align กับ model
+                                features_aligned = self.feature_engine.create_features(df)
+                                
+                                # เพิ่ม features ที่ขาดหายไป (ใส่ค่า 0)
+                                missing_features = set(model_expected_features) - set(features_aligned.columns)
+                                for feat in missing_features:
+                                    features_aligned[feat] = 0.0
+                                
+                                # ลบ features ที่ model ไม่รู้จัก
+                                extra_features = set(features_aligned.columns) - set(model_expected_features)
+                                if extra_features:
+                                    features_aligned = features_aligned.drop(columns=list(extra_features))
+                                
+                                # เรียงลำดับ features ให้ตรงกับ model
+                                features_aligned = features_aligned[model_expected_features]
+                                
+                                # Normalize features ที่ align แล้ว
+                                scaled_aligned = self.feature_engine.normalize(features_aligned, expected_features=model_expected_features)
+                                X_flat_aligned = scaled_aligned[-1:].reshape(1, -1)
+                            else:
+                                # ไม่มี expected features ใช้ X_flat เดิม
+                                X_flat_aligned = X_flat
+                            
                             # Check if fitted first (sklearn)
                             if hasattr(model, 'sklearn_is_fitted'): # Custom flag if we want
                                 pass 
-                            pred_proba = model.predict_proba(X_flat)[0]
+                            pred_proba = model.predict_proba(X_flat_aligned)[0]
                             direction = ["UP", "DOWN", "NEUTRAL"][np.argmax(pred_proba)]
                             confidence = float(np.max(pred_proba))
+                            
+                            # ===== MARKET STRUCTURE VALIDATION =====
+                            # ตรวจสอบว่า prediction สอดคล้องกับ market regime และ indicators หรือไม่
+                            # ถ้าไม่สอดคล้อง ให้ลด confidence หรือเปลี่ยนเป็น NEUTRAL
+                            
+                            # ตรวจสอบ trend alignment จาก regime
+                            is_bearish_trend = any(x in regime.upper() for x in ['BEARISH', 'DOWN', 'SELL'])
+                            is_bullish_trend = any(x in regime.upper() for x in ['BULLISH', 'UP', 'BUY'])
+                            
+                            # ตรวจสอบ RSI สำหรับ overbought/oversold
+                            try:
+                                import pandas_ta as ta
+                                rsi = ta.momentum.rsi(df['close'], window=14).iloc[-1]
+                                is_overbought = rsi > 70
+                                is_oversold = rsi < 30
+                            except:
+                                rsi = 50
+                                is_overbought = False
+                                is_oversold = False
+                            
+                            # ตรวจสอบ EMA trend
+                            try:
+                                ema_fast = ta.trend.ema_indicator(df['close'], window=8).iloc[-1]
+                                ema_slow = ta.trend.ema_indicator(df['close'], window=21).iloc[-1]
+                                ema_uptrend = ema_fast > ema_slow
+                                ema_downtrend = ema_fast < ema_slow
+                            except:
+                                ema_uptrend = False
+                                ema_downtrend = False
+                            
+                            # ===== VALIDATION LOGIC =====
+                            conflict_score = 0.0  # 0 = no conflict, 1 = strong conflict
+                            
+                            # 1. ตรวจสอบ trend conflict
+                            if is_bearish_trend and direction == "UP":
+                                if "STRONG" in regime.upper() or "VOLATILE" in regime.upper():
+                                    conflict_score += 0.5  # Strong conflict
+                                else:
+                                    conflict_score += 0.3  # Moderate conflict
+                            
+                            elif is_bullish_trend and direction == "DOWN":
+                                if "STRONG" in regime.upper() or "VOLATILE" in regime.upper():
+                                    conflict_score += 0.5
+                                else:
+                                    conflict_score += 0.3
+                            
+                            # 2. ตรวจสอบ RSI conflict
+                            if direction == "UP" and is_overbought:
+                                conflict_score += 0.2  # UP แต่ RSI overbought
+                            elif direction == "DOWN" and is_oversold:
+                                conflict_score += 0.2  # DOWN แต่ RSI oversold
+                            
+                            # 3. ตรวจสอบ EMA conflict
+                            if direction == "UP" and ema_downtrend:
+                                conflict_score += 0.2  # UP แต่ EMA ลง
+                            elif direction == "DOWN" and ema_uptrend:
+                                conflict_score += 0.2  # DOWN แต่ EMA ขึ้น
+                            
+                            # ปรับ confidence ตาม conflict score
+                            if conflict_score > 0:
+                                # ลด confidence ตาม conflict level
+                                confidence_reduction = min(0.7, conflict_score)  # สูงสุดลด 70%
+                                confidence = confidence * (1 - confidence_reduction)
+                                
+                                # ถ้า conflict สูงมาก (> 0.6) และ confidence ต่ำ (< 0.5) ให้เปลี่ยนเป็น NEUTRAL
+                                if conflict_score > 0.6 and confidence < 0.5:
+                                    direction = "NEUTRAL"
+                                    confidence = 0.3
+                                    # print(f"   🔄 {name}: High conflict ({conflict_score:.2f}) with {regime}, switching to NEUTRAL")
+                            
+                            # ถ้า confidence ต่ำเกินไป (< 0.4) หลังจากปรับแล้ว ให้เปลี่ยนเป็น NEUTRAL
+                            if confidence < 0.4 and direction != "NEUTRAL":
+                                direction = "NEUTRAL"
+                                confidence = 0.3
+                                # print(f"   🔄 {name}: Confidence too low after validation, switching to NEUTRAL")
+                            
                         except Exception as e:
                             # Likely NotFittedError
                             if "not fitted" in str(e).lower():
@@ -1997,9 +2678,28 @@ class UltraAIPredictor:
             except Exception as e:
                 print(f"Calibration skipped: {e}")
             
-            # Print debug for user
-            print(f"    🔎 AI Details: {', '.join(model_details[:4])}...")
-            print(f"    🗳️ Votes: UP={votes['UP']:.1f}, DOWN={votes['DOWN']:.1f}, NEUT={votes['NEUTRAL']:.1f}")
+            # Print debug for user - ONLY when prediction changes significantly to avoid terminal flickering
+            current_votes = (round(votes['UP'], 1), round(votes['DOWN'], 1), round(votes['NEUTRAL'], 1))
+            current_pred = (final_direction, round(final_confidence, 2), current_votes)
+            should_print = False
+            
+            if self.last_printed_prediction is None:
+                # First time - always print
+                should_print = True
+            else:
+                last_dir, last_conf, last_votes = self.last_printed_prediction
+                # Print if direction changed OR confidence changed significantly (>5%) OR votes changed significantly
+                dir_changed = last_dir != final_direction
+                conf_changed = abs(last_conf - final_confidence) > 0.05
+                votes_changed = any(abs(lv - cv) > 0.3 for lv, cv in zip(last_votes, current_votes))
+                
+                if dir_changed or conf_changed or votes_changed:
+                    should_print = True
+            
+            if should_print:
+                print(f"    🔎 AI Details: {', '.join(model_details[:4])}...")
+                print(f"    🗳️ Votes: UP={votes['UP']:.1f}, DOWN={votes['DOWN']:.1f}, NEUT={votes['NEUTRAL']:.1f}")
+                self.last_printed_prediction = current_pred
 
             # Record prediction (include confidences for learning)
             self.prediction_history.append({

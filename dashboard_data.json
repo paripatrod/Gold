@@ -1,0 +1,75 @@
+{
+  "timestamp": "2025-12-13T02:18:09.033894",
+  "account": {
+    "balance": 34.76,
+    "equity": 34.76,
+    "profit": 0.0,
+    "drawdown": 0.0,
+    "margin": 0.0,
+    "free_margin": 34.76,
+    "margin_level": 0.0
+  },
+  "market": {
+    "symbol": "XAUUSD.iux",
+    "bid": 4295.95,
+    "ask": 4296.09,
+    "spread": 0.14000000000032742,
+    "rsi": 51.9233827249371,
+    "atr": 6.148277899566666,
+    "pd_zone": "DISCOUNT",
+    "structure": "DOWNTREND",
+    "adx": 15.641150489295763,
+    "atr_z": -1.6265984981539596,
+    "trend_status": "NORMAL"
+  },
+  "ai": {
+    "direction": "NEUTRAL",
+    "confidence": 0.7254516830071808,
+    "trained": true,
+    "timestamp": "2025-12-13T02:18:08.055234",
+    "models": {
+      "xgboost": 77.64210526315789,
+      "lightgbm": 75.87368421052632,
+      "tcn": 55.4736852645874
+    },
+    "model_count": 3,
+    "regime": "RANGING"
+  },
+  "positions": [],
+  "signal": null,
+  "stats": {
+    "win_rate": 100.0,
+    "wins": 17,
+    "losses": 0,
+    "daily_pnl": 4.759999999999998,
+    "check_count": 3675
+  },
+  "entry_type_stats": [
+    {
+      "type": "ORDER_BLOCK",
+      "description": "Order Block Zone",
+      "win_rate": 100.0,
+      "avg_profit": 4.484999999999999,
+      "trades": 6
+    },
+    {
+      "type": "Scalper",
+      "description": "Unknown",
+      "win_rate": 100.0,
+      "avg_profit": 4.759999999999998,
+      "trades": 3
+    }
+  ],
+  "martingale_info": {
+    "in_recovery": false,
+    "current_level": 0,
+    "next_lot": 0.01,
+    "multiplier": 1.0,
+    "consecutive_losses": 0
+  },
+  "advanced_info": {},
+  "status": {
+    "can_trade": true,
+    "message": "Price: 4295.95 | Analyzing... (0s)"
+  }
+}

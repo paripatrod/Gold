@@ -7,8 +7,19 @@
       "profit": 3.4099999999999966,
       "ai_correct": 0,
       "ai_total": 0
+    },
+    "2025-12-13": {
+      "trades": 9,
+      "wins": 3,
+      "losses": 0,
+      "profit": 4.759999999999998,
+      "ai_correct": 0,
+      "ai_total": 0
     }
   },
   "starting_balance": 30.0,
-  "ai_predictions": []
+  "ai_predictions": [],
+  "consecutive_losses": 0,
+  "last_loss_time": null,
+  "backtests": []
 }

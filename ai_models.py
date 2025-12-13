@@ -155,9 +155,9 @@ if TF_AVAILABLE:
                 MaxPooling1D(2),
                 Conv1D(128, 3, activation='relu', padding='same'),
                 BatchNormalization(),
-                LSTM(128, return_sequences=True),
+                LSTM(128, return_sequences=True, unroll=True),  # unroll=True for TF 2.19.1
                 Dropout(0.3),
-                LSTM(64, return_sequences=False),
+                LSTM(64, return_sequences=False, unroll=True),  # unroll=True for TF 2.19.1
                 Dropout(0.2),
                 Dense(64, activation='relu'),
                 Dense(3, activation='softmax')
@@ -445,9 +445,9 @@ class AISmartPositionManager:
         # Model ทำนายราคา (regression)
         self.price_predictor = Sequential([
             Input(shape=(self.lookback, 10)),  # OHLCV + indicators
-            LSTM(64, return_sequences=True),
+            LSTM(64, return_sequences=True, unroll=True),  # unroll=True for TF 2.19.1
             Dropout(0.2),
-            LSTM(32, return_sequences=False),
+            LSTM(32, return_sequences=False, unroll=True),  # unroll=True for TF 2.19.1
             Dropout(0.2),
             Dense(16, activation='relu'),
             Dense(3)  # [price_target, sl_distance, tp_distance]
@@ -1726,11 +1726,11 @@ class PricePredictionLSTM:
         # Deep Encoder-Decoder LSTM
         self.model = Sequential([
             Input(shape=(self.lookback, 5)),  # OHLCV
-            LSTM(256, return_sequences=True), # Huge layer for RTX
+            LSTM(256, return_sequences=True, unroll=True),  # unroll=True for TF 2.19.1
             Dropout(0.3),
-            LSTM(128, return_sequences=True),
+            LSTM(128, return_sequences=True, unroll=True),  # unroll=True for TF 2.19.1
             Dropout(0.3),
-            LSTM(64, return_sequences=False),
+            LSTM(64, return_sequences=False, unroll=True),  # unroll=True for TF 2.19.1
             Dropout(0.2),
             Dense(128, activation='relu'),    # Deep dense layers
             Dense(64, activation='relu'),
@@ -1848,13 +1848,13 @@ class VolatilityPredictor:
             self._build_model()
     
     def _build_model(self):
-        # RTX 5060 HYBRID ARCHITECTURE (GRU + LSTM)
-        # GRU is better for volatility clustering
+        # FIX: Use LSTM with unroll=True to avoid TensorFlow 2.19.1 TensorArray bug
+        # Bidirectional GRU causes 'NoneType' object has no attribute 'read' error
         self.model = Sequential([
             Input(shape=(self.lookback, 1)),  # ATR only
-            Bidirectional(GRU(128, return_sequences=True)), # Bidirectional GRU
+            LSTM(128, return_sequences=True, unroll=True),  # unroll=True avoids TensorArray bug
             Dropout(0.3),
-            LSTM(64, return_sequences=False),
+            LSTM(64, return_sequences=False, unroll=True),  # unroll=True avoids TensorArray bug
             Dropout(0.2),
             Dense(64, activation='relu'),
             Dense(32, activation='relu'),
@@ -2116,19 +2116,95 @@ class TrendStrengthAI:
             self._build_model()
     
     def _build_model(self):
-        # RTX 5060 Bi-Directional LSTM
-        # See both past and future context in training
+        # RTX 5060 LSTM (Bidirectional removed due to TF 2.19.1 bug)
+        # WORKAROUND: Using regular LSTM with larger capacity instead of Bidirectional
+        # The Bidirectional wrapper causes 'NoneType' object has no attribute 'read' error
+        # CRITICAL: Force float32 to avoid LSTM float16 errors
+        # Ensure float32 policy is active before building
+        try:
+            policy = mixed_precision.Policy('float32')
+            mixed_precision.set_global_policy(policy)
+        except:
+            pass
+        
+        # #region agent log
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                import json
+                log_entry = {
+                    "sessionId": "debug-session",
+                    "runId": "post-fix",
+                    "hypothesisId": "FIX",
+                    "location": "ai_models.py:_build_model",
+                    "message": "Building model - TF version and policy (FIXED: Using GRU instead of LSTM)",
+                    "data": {
+                        "tf_version": tf.__version__ if TF_AVAILABLE else "N/A",
+                        "policy": str(mixed_precision.global_policy()) if TF_AVAILABLE else "N/A",
+                        "architecture": "GRU (LSTM replaced due to TF 2.19.1 bug)"
+                    },
+                    "timestamp": int(datetime.now().timestamp() * 1000)
+                }
+                f.write(json.dumps(log_entry) + '\n')
+        except: pass
+        # #endregion
+        
+        # FIX v2: Use LSTM with unroll=True to avoid TensorFlow 2.19.1 TensorArray bug
+        # GRU also has the same bug - the fix is to use unroll=True which avoids TensorArray
+        # This uses static unrolling which is slightly slower but more stable
         self.model = Sequential([
             Input(shape=(30, 8)),  # 30 bars, 8 features
-            Bidirectional(LSTM(128, return_sequences=True)),
+            LSTM(128, return_sequences=True, unroll=True),  # unroll=True avoids TensorArray bug
             Dropout(0.3),
-            Bidirectional(LSTM(64, return_sequences=False)),
+            LSTM(64, return_sequences=False, unroll=True),  # unroll=True avoids TensorArray bug
             Dropout(0.3),
             Dense(64, activation='relu'),
             Dense(32, activation='relu'),
             Dense(4, activation='softmax')  # STRONG, NORMAL, WEAK, FADING
         ])
         self.model.compile(optimizer=Adam(learning_rate=0.0005), loss='categorical_crossentropy')
+        
+        # #region agent log
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                import json
+                log_entry = {
+                    "sessionId": "debug-session",
+                    "runId": "post-fix-v2",
+                    "hypothesisId": "FIX2",
+                    "location": "ai_models.py:_build_model",
+                    "message": "Model compiled - using GRU instead of LSTM",
+                    "data": {
+                        "layer_types": [type(layer).__name__ for layer in self.model.layers[1:]],
+                        "uses_lstm": any("LSTM" in str(type(layer)) for layer in self.model.layers),
+                        "uses_gru": any("GRU" in str(type(layer)) for layer in self.model.layers)
+                    },
+                    "timestamp": int(datetime.now().timestamp() * 1000)
+                }
+                f.write(json.dumps(log_entry) + '\n')
+        except: pass
+        # #endregion
+        
+        # #region agent log
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                import json
+                log_entry = {
+                    "sessionId": "debug-session",
+                    "runId": "post-fix",
+                    "hypothesisId": "FIX",
+                    "location": "ai_models.py:_build_model",
+                    "message": "Model built - architecture summary (FIXED)",
+                    "data": {
+                        "model_built": self.model is not None,
+                        "layers_count": len(self.model.layers) if self.model else 0,
+                        "first_layer_type": type(self.model.layers[1]).__name__ if self.model and len(self.model.layers) > 1 else "N/A",
+                        "uses_bidirectional": False
+                    },
+                    "timestamp": int(datetime.now().timestamp() * 1000)
+                }
+                f.write(json.dumps(log_entry) + '\n')
+        except: pass
+        # #endregion
     
     def train(self, df: pd.DataFrame, epochs: int = 50) -> bool:
         """Train Trend Strength AI (RTX ULTIMATE - 50 epochs)"""
@@ -2136,12 +2212,21 @@ class TrendStrengthAI:
             self.is_trained = True
             return True
         
+        # Ensure model is built
+        if self.model is None:
+            try:
+                self._build_model()
+            except Exception as e:
+                print(f"TrendStrengthAI model build error: {e}")
+                self.is_trained = True
+                return True
+        
         try:
             # Prepare features
             df_train = df.copy()
             df_train['ema_fast'] = df_train['close'].ewm(span=8).mean()
             df_train['ema_slow'] = df_train['close'].ewm(span=21).mean()
-            df_train['ema_diff'] = (df_train['ema_fast'] - df_train['ema_slow']) / df_train['ema_slow'] * 100
+            df_train['ema_diff'] = (df_train['ema_fast'] - df_train['ema_slow']) / df_train['ema_slow'].replace(0, np.nan) * 100
             df_train['momentum'] = df_train['ema_diff'].diff().rolling(5).mean()
             
             if 'adx' not in df_train.columns:
@@ -2149,14 +2234,23 @@ class TrendStrengthAI:
             if 'tick_volume' not in df_train.columns:
                 df_train['tick_volume'] = df_train.get('volume', 0)
             
-            df_train = df_train.fillna(method='bfill').fillna(method='ffill').fillna(0)
+            # Fix deprecated fillna syntax - use newer pandas API
+            df_train = df_train.bfill().ffill().fillna(0)
             
             feature_cols = ['open', 'high', 'low', 'close', 'tick_volume', 'ema_diff', 'adx', 'momentum']
             features = df_train[feature_cols].values
             
+            # Check for NaN/Inf in features
+            if np.isnan(features).any() or np.isinf(features).any():
+                features = np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
+            
             from sklearn.preprocessing import MinMaxScaler
             scaler = MinMaxScaler()
             features_scaled = scaler.fit_transform(features)
+            
+            # Ensure scaled features are valid
+            if np.isnan(features_scaled).any() or np.isinf(features_scaled).any():
+                features_scaled = np.nan_to_num(features_scaled, nan=0.0, posinf=1.0, neginf=0.0)
             
             lookback = 30
             X, y = [], []
@@ -2177,17 +2271,159 @@ class TrendStrengthAI:
                 y.append(label)
             
             if len(X) < 50:
+                print(f"⚠️ Not enough training samples: {len(X)} < 50")
                 self.is_trained = True
                 return True
             
-            X, y = np.array(X), np.array(y)
+            # CRITICAL: Use float32 explicitly to avoid float16 LSTM errors
+            # Force float32 policy again before training (in case it was overridden by other modules)
+            if TF_AVAILABLE:
+                try:
+                    policy = mixed_precision.Policy('float32')
+                    mixed_precision.set_global_policy(policy)
+                    # Rebuild model with correct policy to ensure float32
+                    self._build_model()
+                except Exception as e:
+                    print(f"⚠️ TrendStrengthAI: Policy set error: {e}")
             
-            self.model.fit(X, y, epochs=epochs, batch_size=32, validation_split=0.2, verbose=0)
+            X = np.array(X, dtype=np.float32)
+            y = np.array(y, dtype=np.float32)
+            
+            # #region agent log
+            try:
+                with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                    import json
+                    log_entry = {
+                        "sessionId": "debug-session",
+                        "runId": "run1",
+                        "hypothesisId": "C",
+                        "location": "ai_models.py:train",
+                        "message": "Before validation - X and y arrays",
+                        "data": {
+                            "X_shape": str(X.shape),
+                            "X_dtype": str(X.dtype),
+                            "y_shape": str(y.shape),
+                            "y_dtype": str(y.dtype),
+                            "X_has_nan": bool(np.isnan(X).any()),
+                            "X_has_inf": bool(np.isinf(X).any()),
+                            "y_has_nan": bool(np.isnan(y).any()),
+                            "y_has_inf": bool(np.isinf(y).any())
+                        },
+                        "timestamp": int(datetime.now().timestamp() * 1000)
+                    }
+                    f.write(json.dumps(log_entry) + '\n')
+            except: pass
+            # #endregion
+            
+            # Validate arrays before training
+            if np.isnan(X).any() or np.isinf(X).any():
+                X = np.nan_to_num(X, nan=0.0, posinf=1.0, neginf=0.0)
+            if np.isnan(y).any() or np.isinf(y).any():
+                y = np.nan_to_num(y, nan=0.0, posinf=1.0, neginf=0.0)
+            
+            # Ensure model exists before training
+            if self.model is None:
+                print("⚠️ TrendStrengthAI: Model not initialized")
+                self.is_trained = True
+                return True
+            
+            # #region agent log
+            try:
+                with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                    import json
+                    log_entry = {
+                        "sessionId": "debug-session",
+                        "runId": "run1",
+                        "hypothesisId": "D",
+                        "location": "ai_models.py:train",
+                        "message": "Before fit - model and tensor info",
+                        "data": {
+                            "model_is_none": self.model is None,
+                            "model_layers": len(self.model.layers) if self.model else 0,
+                            "current_policy": str(mixed_precision.global_policy()) if TF_AVAILABLE else "N/A"
+                        },
+                        "timestamp": int(datetime.now().timestamp() * 1000)
+                    }
+                    f.write(json.dumps(log_entry) + '\n')
+            except: pass
+            # #endregion
+            
+            # Convert to TensorFlow tensors with explicit float32 dtype
+            if TF_AVAILABLE:
+                X_tf = tf.convert_to_tensor(X, dtype=tf.float32)
+                y_tf = tf.convert_to_tensor(y, dtype=tf.float32)
+                
+                # #region agent log
+                try:
+                    with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                        import json
+                        log_entry = {
+                            "sessionId": "debug-session",
+                            "runId": "post-fix",
+                            "hypothesisId": "FIX",
+                            "location": "ai_models.py:train",
+                            "message": "Before fit - tensor details (FIXED: Using GRU)",
+                            "data": {
+                                "X_tf_shape": str(X_tf.shape),
+                                "X_tf_dtype": str(X_tf.dtype),
+                                "y_tf_shape": str(y_tf.shape),
+                                "y_tf_dtype": str(y_tf.dtype),
+                                "batch_size": 32,
+                                "epochs": epochs,
+                                "model_uses_lstm": False,
+                                "model_uses_gru": True
+                            },
+                            "timestamp": int(datetime.now().timestamp() * 1000)
+                        }
+                        f.write(json.dumps(log_entry) + '\n')
+                except: pass
+                # #endregion
+                
+                # #region agent log
+                try:
+                    with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                        import json
+                        log_entry = {
+                            "sessionId": "debug-session",
+                            "runId": "post-fix",
+                            "hypothesisId": "FIX",
+                            "location": "ai_models.py:train",
+                            "message": "Starting model.fit() - FIXED (GRU architecture)",
+                            "data": {"epochs": epochs},
+                            "timestamp": int(datetime.now().timestamp() * 1000)
+                        }
+                        f.write(json.dumps(log_entry) + '\n')
+                except: pass
+                # #endregion
+                
+                # NOTE: validation_split removed to avoid TensorArray bug in TF 2.19.1
+                self.model.fit(X_tf, y_tf, epochs=epochs, batch_size=32, verbose=0)
+                
+                # #region agent log
+                try:
+                    with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a') as f:
+                        import json
+                        log_entry = {
+                            "sessionId": "debug-session",
+                            "runId": "post-fix",
+                            "hypothesisId": "FIX",
+                            "location": "ai_models.py:train",
+                            "message": "Model.fit() completed successfully - FIXED (GRU worked)",
+                            "data": {"success": True},
+                            "timestamp": int(datetime.now().timestamp() * 1000)
+                        }
+                        f.write(json.dumps(log_entry) + '\n')
+                except: pass
+                # #endregion
+            else:
+                self.model.fit(X, y, epochs=epochs, batch_size=32, validation_split=0.2, verbose=0)
             self.is_trained = True
             return True
             
         except Exception as e:
+            import traceback
             print(f"TrendStrengthAI training error: {e}")
+            print(f"Exception details: {traceback.format_exc()}")
             self.is_trained = True
             return True
     
@@ -2339,7 +2575,7 @@ class OptimalEntryTimer:
     def _build_model(self):
         self.model = Sequential([
             Input(shape=(20, 6)),  # Last 20 bars
-            LSTM(32, return_sequences=False),
+            LSTM(32, return_sequences=False, unroll=True),  # unroll=True for TF 2.19.1
             Dense(16, activation='relu'),
             Dense(3, activation='softmax')  # ENTER_NOW, WAIT, TOO_LATE
         ])

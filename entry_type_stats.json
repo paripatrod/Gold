@@ -1,0 +1,18 @@
+{
+  "ORDER_BLOCK": {
+    "wins": 6,
+    "losses": 0,
+    "total_profit": 26.909999999999997,
+    "trades": 6,
+    "win_rate": 100.0,
+    "avg_profit": 4.484999999999999
+  },
+  "Scalper": {
+    "wins": 3,
+    "losses": 0,
+    "total_profit": 14.279999999999994,
+    "trades": 3,
+    "win_rate": 100.0,
+    "avg_profit": 4.759999999999998
+  }
+}

@@ -1,3 +1,5 @@
-Backtest snapshot @ 2025-12-12T21:23:20.393497
-Trades: 14 | WinRate: 0.0% | PF: 0.0
-PnL: 0.0 | AvgWin: 0 | AvgLoss: 0
+Trades: 23
+Wins: 17 | Losses: 0 | WinRate: 100.0%
+PnL: 8.17
+AI Accuracy: 0.0%
+Consecutive Losses: 0
