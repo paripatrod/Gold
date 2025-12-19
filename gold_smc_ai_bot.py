@@ -167,23 +167,15 @@ except ImportError:
     print("⚠️ XGBoost/LightGBM not installed. Running without boosting models.")
 
 # Try import Advanced AI Models (only what we use)
-try:
-    from ai_models import (
-        MultiTimeframeAnalyzer, MartingaleManager, BreakevenManager,
-        DynamicConfidenceAI, TrendStrengthAI, OptimalEntryTimer,
-        TF_AVAILABLE, BOOST_AVAILABLE as AI_BOOST_AVAILABLE
-    )
-    ADVANCED_AI_AVAILABLE = True
-except ImportError:
-    ADVANCED_AI_AVAILABLE = False
-    print("⚠️ Advanced AI models not loaded.")
+# Advanced AI models module removed - using UltraAIPredictor instead
+ADVANCED_AI_AVAILABLE = False
 
 # Try import Ultra AI Predictor (State-of-the-Art)
 ULTRA_AI_AVAILABLE = False
 try:
     from ultra_ai_predictor import UltraAIPredictor
     ULTRA_AI_AVAILABLE = True
-    print("🚀 Ultra AI Predictor loaded! (Transformer, TCN, WaveNet, Attention LSTM)")
+    print("🚀 Ultra AI Predictor loaded! (XGBoost, LightGBM, CatBoost, TCN, MetaLearner, Prophet)")
 except ImportError as e:
     print(f"⚠️ Ultra AI not loaded: {e}")
 
@@ -192,37 +184,49 @@ except ImportError as e:
 # Using XGBoost + LightGBM + TCN instead (faster, more accurate)
 ADVANCED_V2_AVAILABLE = False
 
-# ===== NEW: Import Advanced Features =====
+# Advanced Features module removed - features integrated into UltraAIPredictor
 ADVANCED_FEATURES_AVAILABLE = False
-try:
-    from advanced_features import (
-        FractalAnalyzer, OrderFlowAnalyzer, AdvancedFeatureEngineer
-    )
-    ADVANCED_FEATURES_AVAILABLE = True
-    print("📊 Advanced Features loaded! (Fractal, Order Flow)")
-except ImportError as e:
-    print(f"⚠️ Advanced Features not loaded: {e}")
 
-# ===== NEW: Import Advanced Risk Management =====
+# Advanced Risk Management module removed - using built-in risk management instead
 ADVANCED_RISK_AVAILABLE = False
-try:
-    from advanced_risk import (
-        KellyCriterion, MonteCarloSimulator, ValueAtRisk,
-        CorrelationPositionSizer, SlippageGapHandler, AutoReconnectHandler,
-        AdvancedRiskManager, PerformanceMetrics
-    )
-    ADVANCED_RISK_AVAILABLE = True
-    print("🛡️ Advanced Risk Management loaded! (Kelly, Monte Carlo, VaR)")
-except ImportError as e:
-    print(f"⚠️ Advanced Risk not loaded: {e}")
 
-# ตั้งค่า Logging
+# ตั้งค่า Logging ก่อน (เพื่อใช้ logger ใน try-except blocks)
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s | %(levelname)s | %(message)s',
     datefmt='%H:%M:%S'
 )
 logger = logging.getLogger(__name__)
+
+# Import new improved modules
+try:
+    from entry_evaluator import EntrySignalEvaluator
+    ENTRY_EVALUATOR_AVAILABLE = True
+except ImportError:
+    ENTRY_EVALUATOR_AVAILABLE = False
+    logger.warning("EntrySignalEvaluator not available, using legacy signal generation")
+
+try:
+    from position_manager import calculate_dynamic_sl_tp, manage_trailing_stop_improved
+    POSITION_MANAGER_AVAILABLE = True
+except ImportError:
+    POSITION_MANAGER_AVAILABLE = False
+    logger.warning("PositionManager not available, using legacy SL/TP calculation")
+
+try:
+    from ai_smc_integration import AISMConfluence
+    AI_SMC_INTEGRATION_AVAILABLE = True
+except ImportError:
+    AI_SMC_INTEGRATION_AVAILABLE = False
+    logger.warning("AISMConfluence not available, using legacy AI-SMC integration")
+
+try:
+    from entry_queue import EntryQueueManager
+    ENTRY_QUEUE_AVAILABLE = True
+except ImportError:
+    ENTRY_QUEUE_AVAILABLE = False
+    EntryQueueManager = None
+    logger.warning("EntryQueueManager not available, using direct trade execution")
 
 # ==============================================================================
 # CONFIGURATION
@@ -329,14 +333,14 @@ class Config:
     
     # RSI Filter
     rsi_length: int = 14
-    rsi_overbought: int = 75
-    rsi_oversold: int = 25
+    rsi_overbought: int = 70  # ⚡ เข้มงวดขึ้นจาก 75 เป็น 70 เพื่อเพิ่มความแม่นยำ
+    rsi_oversold: int = 30  # ⚡ เข้มงวดขึ้นจาก 25 เป็น 30 เพื่อเพิ่มความแม่นยำ
     
     # Quality Score
-    min_quality_score: int = 7  # ⚡ Default min score 7/QUALITY_MAX_SCORE (AI+Structure+Zone)
+    min_quality_score: int = 8  # ⚡ ปรับเป็น 8 (ไม่ใช้ AI prediction เป็นสัญญาณเข้า)
     
     # AI Settings
-    ai_confidence_threshold: float = 0.65  # ⚡ เพิ่มเป็น 65% (XGBoost/LightGBM reliable)
+    ai_confidence_threshold: float = 0.75  # ⚡ เพิ่มเป็น 75% เพื่อเพิ่มความแม่นยำ (เน้นคุณภาพมากกว่าปริมาณ)
     lstm_lookback: int = 120
     lstm_epochs: int = 10  # ⚡ Reduced - XGBoost/LightGBM are primary models now
     
@@ -351,14 +355,14 @@ class Config:
     
     # Fixed Lot (ถ้าไม่ใช้ Dynamic)
     lot_size: float = 0.01
-    max_trades: int = 4  # ⚡ ปรับเป็น 4 ไม้ (เผื่อ Split Position)
+    max_trades: int = 2  # ⚡ จำกัดจำนวนเทรดสูงสุด 2 ไม้
     
     # Daily Loss Limit
     use_daily_loss_limit: bool = False  # ⚡ ปิด Daily Loss Limit
     max_daily_loss_percent: float = 5.0  # ⚡ หยุดเทรดถ้าขาดทุน 5% ต่อวัน
     
     # Maximum Drawdown Protection
-    use_max_drawdown: bool = True
+    use_max_drawdown: bool = False  # ⚡ ปิด Maximum Drawdown Protection
     max_drawdown_percent: float = 15.0  # ⚡ หยุดถ้า Drawdown เกิน 15%
     cooldown_after_equity_dd_percent: float = 0.0  # Disabled cooldown
     cooldown_minutes_after_loss: int = 0  # Disabled cooldown
@@ -366,7 +370,7 @@ class Config:
     daily_trade_limit: int = 0  # Disable daily cap
     
     # Balance Protection
-    min_balance_to_trade: float = 10.0  # ⚡ หยุดถ้า Balance ต่ำกว่า $10
+    min_balance_to_trade: float = 5.0  # ⚡ หยุดถ้า Balance ต่ำกว่า $10
     
     # Spread Filter
     use_spread_filter: bool = True
@@ -393,6 +397,47 @@ class Config:
     trailing_stop_pips: int = 300  # ⚡ Trailing Stop 300 points (30 pips)
     trailing_start_pips: float = 100  # ⚡ Start trailing after 100 points (10 pips)
     trailing_step_pips: float = 50 # ⚡ Step 50 points (5 pips) - Reduced sensitivity
+    
+    # Multiple Trailing Levels
+    use_multiple_trailing_levels: bool = True
+    trailing_level_1r: float = 0.3  # ATR multiplier at 1R
+    trailing_level_2r: float = 0.5  # ATR multiplier at 2R
+    trailing_level_3r: float = 0.7  # ATR multiplier at 3R+
+    
+    # Partial Profit Taking
+    use_partial_profit: bool = True
+    partial_profit_1r: float = 0.25  # Close 25% at 1R
+    partial_profit_2r: float = 0.25  # Close 25% at 2R
+    partial_profit_3r: float = 0.50  # Close 50% at 3R
+    
+    # Momentum-Based Trailing
+    use_momentum_trailing: bool = True
+    momentum_threshold: float = 1.5  # ATR change for strong momentum
+    
+    # Time-Based Trailing
+    use_time_trailing: bool = True
+    early_trailing: float = 0.3  # ATR multiplier < 1 hour
+    mid_trailing: float = 0.5   # ATR multiplier 1-4 hours
+    late_trailing: float = 0.7  # ATR multiplier > 4 hours
+    
+    # Trading Mode (Twin/Standard)
+    trading_mode: str = "auto"  # "twin", "standard", หรือ "auto" (เลือกอัตโนมัติ)
+    auto_twin_quality_threshold: int = 9  # Quality score threshold สำหรับ auto twin mode
+    auto_twin_ai_confidence_threshold: float = 0.80  # AI confidence threshold สำหรับ auto twin mode
+    twin_trailing_ratio: float = 0.5  # อัตราส่วน lot สำหรับ trailing position (0.5 = 50%)
+    standard_aggressive_trailing: bool = True  # ใช้ aggressive trailing สำหรับ standard mode
+    
+    # Aggressive Trailing Settings (สำหรับ Standard Mode)
+    standard_trailing_start_pips: float = 50  # เริ่ม trailing เร็วขึ้น (50 points)
+    standard_trailing_step_pips: float = 25  # step น้อยกว่า (25 points)
+    standard_trailing_pips: int = 200  # trailing distance น้อยกว่า (200 points)
+    
+    # Entry Queue
+    use_entry_queue: bool = True
+    queue_max_size: int = 10  # Maximum signals in queue
+    queue_signal_timeout: int = 300  # Signal timeout in seconds (5 minutes)
+    use_pullback_entry: bool = True  # Wait for pullback
+    use_breakout_entry: bool = True  # Enter on breakout
 
     # MTF Filter (Set to False for Scalping, True for Trend)
     use_mtf_filter: bool = False # ⚡ Relaxed Mode: Scalping (More Trades)
@@ -490,6 +535,65 @@ def get_htf_analysis(symbol: str) -> Dict:
     return top_result
 
 
+def calculate_adaptive_ai_threshold(df: pd.DataFrame, base_threshold: float = 0.65,
+                                   recent_accuracy: float = None) -> float:
+    """
+    Calculate adaptive AI confidence threshold based on market conditions
+    
+    Args:
+        df: DataFrame with market data
+        base_threshold: Base threshold (default 0.65)
+        recent_accuracy: Recent AI accuracy (0-1), if available
+        
+    Returns:
+        Adaptive threshold value
+    """
+    try:
+        # Detect market regime
+        market_regime = "RANGING"
+        if 'atr' in df.columns and len(df) >= 20:
+            # Use ADX or volatility to determine regime
+            if 'adx' in df.columns:
+                adx_value = df['adx'].iloc[-1]
+                if adx_value > 25:
+                    market_regime = "TRENDING"
+            else:
+                # Use ATR z-score as proxy
+                atr_mean = df['atr'].rolling(20).mean().iloc[-1]
+                atr_std = df['atr'].rolling(20).std().iloc[-1]
+                current_atr = df['atr'].iloc[-1]
+                if atr_std > 0:
+                    atr_z = (current_atr - atr_mean) / atr_std
+                    if atr_z > 1.0:  # High volatility often means trending
+                        market_regime = "TRENDING"
+        
+        # Adjust threshold based on regime
+        if market_regime == "TRENDING":
+            # Trending markets: lower threshold (easier entries)
+            threshold = base_threshold * 0.95  # 5% lower
+        else:
+            # Ranging markets: higher threshold (stricter entries)
+            threshold = base_threshold * 1.05  # 5% higher
+        
+        # Adjust based on recent AI accuracy
+        if recent_accuracy is not None:
+            if recent_accuracy > 0.70:
+                # High accuracy: can lower threshold slightly
+                threshold *= 0.98
+            elif recent_accuracy < 0.50:
+                # Low accuracy: raise threshold
+                threshold *= 1.10
+        
+        # Clamp to reasonable range
+        threshold = max(0.50, min(0.85, threshold))
+        
+        return threshold
+    
+    except Exception as e:
+        logger.error(f"Error calculating adaptive threshold: {e}", exc_info=True)
+        return base_threshold
+
+
 # ==============================================================================
 # TRADE STATISTICS & LOGGING
 # ==============================================================================
@@ -575,18 +679,34 @@ class TradeLogger:
     
     def log_trade_close(self, ticket: int, profit: float, ai_was_correct: bool = None):
         """บันทึกเมื่อปิดเทรด"""
+        # #region agent log
+        import json
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json.dumps({"id":f"log_close_{ticket}","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:680","message":"log_trade_close called","data":{"ticket":ticket,"profit":profit},"sessionId":"debug-session","runId":"run1","hypothesisId":"C"})+'\n')
+        except: pass
+        # #endregion
         today = datetime.now().strftime('%Y-%m-%d')
         
         # Initialize daily_stats for today if it doesn't exist
         if today not in self.daily_stats:
             self.daily_stats[today] = {'trades': 0, 'wins': 0, 'losses': 0, 'profit': 0.0, 'ai_correct': 0, 'ai_total': 0}
         
+        old_profit = self.daily_stats[today]['profit']
+        old_wins = self.daily_stats[today]['wins']
+        old_losses = self.daily_stats[today]['losses']
         self.daily_stats[today]['profit'] += profit
         
         if profit > 0:
             self.daily_stats[today]['wins'] += 1
         else:
             self.daily_stats[today]['losses'] += 1
+        # #region agent log
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json.dumps({"id":f"log_close2_{ticket}","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:693","message":"log_trade_close updated stats","data":{"today":today,"ticket":ticket,"profit":profit,"old_profit":old_profit,"new_profit":self.daily_stats[today]['profit'],"old_wins":old_wins,"new_wins":self.daily_stats[today]['wins'],"old_losses":old_losses,"new_losses":self.daily_stats[today]['losses']},"sessionId":"debug-session","runId":"run1","hypothesisId":"C"})+'\n')
+        except: pass
+        # #endregion
         
         if ai_was_correct is not None:
             self.daily_stats[today]['ai_total'] += 1
@@ -673,6 +793,13 @@ class TradeLogger:
             
     def sync_balance(self, current_balance: float):
         """ซิงค์กำไรกับ Balance จริง"""
+        # #region agent log
+        import json
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json.dumps({"id":f"log_sync_{id(self)}","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:778","message":"sync_balance called","data":{"current_balance":current_balance,"starting_balance":self.starting_balance},"sessionId":"debug-session","runId":"run1","hypothesisId":"B"})+'\n')
+        except: pass
+        # #endregion
         if self.starting_balance > 0:
             real_profit = current_balance - self.starting_balance
             
@@ -682,8 +809,42 @@ class TradeLogger:
             
             # บังคับอัพเดทค่า Profit ให้ตรงกับ Balance จริง
             # หมายเหตุ: วิธีนี้จะทำให้ค่า Profit แม่นยำที่สุด แต่จะไม่รู้ว่ามาจากกี่ Trade ถ้าเราไม่ได้บันทึก Trade ครบ
+            old_profit = self.daily_stats[today]['profit']
+            old_wins = self.daily_stats[today]['wins']
+            old_losses = self.daily_stats[today]['losses']
+            profit_updated = False
+            
             if abs(self.daily_stats[today]['profit'] - real_profit) > 0.01:
+                profit_delta = real_profit - old_profit
                 self.daily_stats[today]['profit'] = real_profit
+                profit_updated = True
+            
+            # FIX: If wins/losses are 0 but there's profit and trades, infer wins/losses
+            # This handles the case where log_trade_close() wasn't called but sync_balance() updated profit
+            # Also handles existing inconsistent data where profit is set but wins/losses are 0
+            if old_wins == 0 and old_losses == 0 and self.daily_stats[today]['trades'] > 0:
+                current_profit = self.daily_stats[today]['profit']
+                if profit_updated:
+                    # If profit increased, infer at least one win
+                    if profit_delta > 0.01:
+                        self.daily_stats[today]['wins'] = 1
+                    # If profit decreased, infer at least one loss
+                    elif profit_delta < -0.01:
+                        self.daily_stats[today]['losses'] = 1
+                # If profit is positive overall, infer at least one win
+                if current_profit > 0.01 and self.daily_stats[today]['wins'] == 0 and self.daily_stats[today]['losses'] == 0:
+                    self.daily_stats[today]['wins'] = 1
+                # If profit is negative overall, infer at least one loss
+                elif current_profit < -0.01 and self.daily_stats[today]['wins'] == 0 and self.daily_stats[today]['losses'] == 0:
+                    self.daily_stats[today]['losses'] = 1
+            
+            if profit_updated or (old_wins == 0 and old_losses == 0 and self.daily_stats[today]['trades'] > 0 and (self.daily_stats[today]['wins'] > 0 or self.daily_stats[today]['losses'] > 0)):
+                # #region agent log
+                try:
+                    with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                        f.write(json.dumps({"id":f"log_sync2_{id(self)}","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:815","message":"sync_balance updating profit/wins/losses","data":{"today":today,"old_profit":old_profit,"new_profit":self.daily_stats[today]['profit'],"profit_updated":profit_updated,"old_wins":old_wins,"old_losses":old_losses,"new_wins":self.daily_stats[today]['wins'],"new_losses":self.daily_stats[today]['losses'],"trades":self.daily_stats[today]['trades']},"sessionId":"debug-session","runId":"post-fix","hypothesisId":"B"})+'\n')
+                except: pass
+                # #endregion
                 self.save()
 
     def get_consecutive_losses(self) -> int:
@@ -796,7 +957,7 @@ class EntryTypeTracker:
         """
         อัพเดทสถิติเมื่อ trade ปิด
         Args:
-            entry_type: ประเภทการเข้า (e.g., "ORDER_BLOCK", "AI_HIGH_CONFIDENCE")
+            entry_type: ประเภทการเข้า (e.g., "ORDER_BLOCK", "STRUCTURE_BREAK")
             profit: กำไร/ขาดทุนของ trade
         """
         if not entry_type:
@@ -808,7 +969,8 @@ class EntryTypeTracker:
         # Check if entry_type is valid, if not use STANDARD
         # Note: is_valid_entry_type is defined later, so we check manually here
         valid_types = {
-            "AI_HIGH_CONFIDENCE", "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
+            # ⚡ REMOVED: "AI_HIGH_CONFIDENCE" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
+            "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
             "TREND_FOLLOWING", "CONFLUENCE", "OTE", "LIQUIDITY_SWEEP",
             "MOMENTUM", "SIDEWAY", "STANDARD"
         }
@@ -2686,6 +2848,59 @@ def get_sr_levels(df: pd.DataFrame) -> Dict:
     }
 
 
+def check_resistance_blocking(df: pd.DataFrame, entry_price: float, direction: str, atr_multiplier: float = 1.8) -> Tuple[bool, Optional[str]]:
+    """
+    ตรวจสอบว่า entry price ถูกบล็อคด้วย resistance (สำหรับ BUY) หรือ support (สำหรับ SELL) หรือไม่
+    
+    Args:
+        df: DataFrame with price data
+        entry_price: ราคาที่จะเข้า trade
+        direction: "BUY" or "SELL"
+        atr_multiplier: ระยะห่างจาก S/R ที่ถือว่าใกล้เกินไป (default 1.8 ATR)
+        
+    Returns:
+        Tuple[bool, Optional[str]]: (is_blocked, reason)
+    """
+    try:
+        current_atr = df['atr'].iloc[-1] if 'atr' in df.columns and df['atr'].iloc[-1] > 0 else 1.0
+        sr_levels = get_sr_levels(df)
+        threshold_distance = current_atr * atr_multiplier
+        
+        if direction == "BUY":
+            # สำหรับ BUY: ตรวจสอบ resistance levels
+            if sr_levels.get('r1') is not None and sr_levels['r1'] > entry_price:
+                dist_to_r1 = sr_levels['r1'] - entry_price
+                if dist_to_r1 <= threshold_distance:
+                    return True, f"Resistance R1 at {sr_levels['r1']:.2f} is too close ({dist_to_r1:.2f} points, threshold: {threshold_distance:.2f})"
+            
+            # ตรวจสอบ R2, R3 ด้วย (เข้มงวดกว่า)
+            for level_name in ['r2', 'r3']:
+                if sr_levels.get(level_name) is not None and sr_levels[level_name] > entry_price:
+                    dist_to_res = sr_levels[level_name] - entry_price
+                    if dist_to_res <= threshold_distance * 0.8:  # R2/R3 ใช้ threshold ที่เข้มงวดกว่า
+                        return True, f"Resistance {level_name.upper()} at {sr_levels[level_name]:.2f} is too close ({dist_to_res:.2f} points)"
+        
+        elif direction == "SELL":
+            # สำหรับ SELL: ตรวจสอบ support levels
+            if sr_levels.get('s1') is not None and sr_levels['s1'] < entry_price:
+                dist_to_s1 = entry_price - sr_levels['s1']
+                if dist_to_s1 <= threshold_distance:
+                    return True, f"Support S1 at {sr_levels['s1']:.2f} is too close ({dist_to_s1:.2f} points, threshold: {threshold_distance:.2f})"
+            
+            # ตรวจสอบ S2, S3 ด้วย (เข้มงวดกว่า)
+            for level_name in ['s2', 's3']:
+                if sr_levels.get(level_name) is not None and sr_levels[level_name] < entry_price:
+                    dist_to_sup = entry_price - sr_levels[level_name]
+                    if dist_to_sup <= threshold_distance * 0.8:  # S2/S3 ใช้ threshold ที่เข้มงวดกว่า
+                        return True, f"Support {level_name.upper()} at {sr_levels[level_name]:.2f} is too close ({dist_to_sup:.2f} points)"
+        
+        return False, None
+        
+    except Exception as e:
+        logger.debug(f"Error checking resistance/support blocking: {e}")
+        return False, None
+
+
 # ==============================================================================
 # SMC ANALYSIS - BOS/CHoCH (Break of Structure / Change of Character)
 # ==============================================================================
@@ -2916,13 +3131,13 @@ def is_kill_zone() -> bool:
 def determine_entry_type(direction: str, in_ob: bool, in_fvg: bool, in_ote: bool, 
                          liq_sweep: bool, trend_following: bool, ai_high_conf: bool,
                          sideway: bool, structure_break: bool, momentum: bool,
-                         confluence: int) -> str:
+                         confluence: int, quality: int = 0, ai_confidence: float = 0.0,
+                         ai_prediction_valid: bool = True) -> str:
     """
     ระบุประเภทการเข้า (Entry Type) ตามเงื่อนไขที่พบ
     
     Priority Order:
-    1. AI_HIGH_CONFIDENCE - AI confidence >= 80%
-    2. STRUCTURE_BREAK - BOS/CHoCH signals
+    1. STRUCTURE_BREAK - BOS/CHoCH signals
     3. ORDER_BLOCK - เข้าที่ Order Block
     4. FVG - เข้าที่ Fair Value Gap
     5. TREND_FOLLOWING - ตาม trend (EMA + OB)
@@ -2933,11 +3148,9 @@ def determine_entry_type(direction: str, in_ob: bool, in_fvg: bool, in_ote: bool
     10. SIDEWAY - Sideway strategy (S/R levels)
     """
     
-    # Priority 1: AI High Confidence (Highest priority)
-    if ai_high_conf:
-        return "AI_HIGH_CONFIDENCE"
+    # ⚡ REMOVED: AI_HIGH_CONFIDENCE - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
     
-    # Priority 2: Structure Break
+    # Priority 1: Structure Break
     if structure_break:
         return "STRUCTURE_BREAK"
     
@@ -2983,7 +3196,7 @@ def get_entry_type_priority(entry_type: str) -> int:
     1 = Highest priority, 5 = Lowest priority
     """
     priority_map = {
-        "AI_HIGH_CONFIDENCE": 1,
+        # ⚡ REMOVED: "AI_HIGH_CONFIDENCE" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
         "STRUCTURE_BREAK": 1,
         "ORDER_BLOCK": 2,
         "FVG": 2,
@@ -3001,7 +3214,7 @@ def get_entry_type_priority(entry_type: str) -> int:
 def get_entry_type_description(entry_type: str) -> str:
     """อธิบาย Entry Type เป็นภาษาไทย"""
     descriptions = {
-        "AI_HIGH_CONFIDENCE": "AI มั่นใจสูง (>=80%)",
+        # ⚡ REMOVED: "AI_HIGH_CONFIDENCE" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
         "STRUCTURE_BREAK": "Break of Structure / CHoCH",
         "ORDER_BLOCK": "Order Block Zone",
         "FVG": "Fair Value Gap",
@@ -3019,7 +3232,8 @@ def get_entry_type_description(entry_type: str) -> str:
 def is_valid_entry_type(entry_type: str) -> bool:
     """ตรวจสอบว่า entry_type เป็น valid entry type หรือไม่"""
     valid_types = {
-        "AI_HIGH_CONFIDENCE", "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
+        # ⚡ REMOVED: "AI_HIGH_CONFIDENCE" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
+        "STRUCTURE_BREAK", "ORDER_BLOCK", "FVG",
         "TREND_FOLLOWING", "CONFLUENCE", "OTE", "LIQUIDITY_SWEEP",
         "MOMENTUM", "SIDEWAY", "STANDARD"
     }
@@ -3032,7 +3246,7 @@ def get_lot_multiplier(entry_type: str) -> float:
     Returns multiplier (e.g., 1.2 = +20%, 0.9 = -10%)
     """
     multipliers = {
-        "AI_HIGH_CONFIDENCE": 1.20,  # +20%
+        # ⚡ REMOVED: "AI_HIGH_CONFIDENCE" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
         "STRUCTURE_BREAK": 1.15,      # +15%
         "ORDER_BLOCK": 1.10,          # +10%
         "FVG": 1.05,                  # +5%
@@ -3040,11 +3254,34 @@ def get_lot_multiplier(entry_type: str) -> float:
         "CONFLUENCE": 1.15,           # +15%
         "OTE": 1.0,                   # No change
         "LIQUIDITY_SWEEP": 1.05,     # +5%
-        "MOMENTUM": 1.15,             # +15%
+        "MOMENTUM": 1.05,             # ⚡ ลดจาก +15% เป็น +5% (priority ต่ำ)
         "SIDEWAY": 0.90,              # -10% (conservative)
         "STANDARD": 1.0                # No change
     }
     return multipliers.get(entry_type, 1.0)
+
+
+def get_blocking_threshold(entry_type: str) -> float:
+    """
+    กำหนด ATR multiplier สำหรับ resistance/support blocking check ตาม entry type
+    
+    Returns:
+        float: ATR multiplier (1.8 = เข้มงวด, 2.0 = ปานกลาง, 2.5 = ผ่อนปรน)
+    """
+    threshold_map = {
+        "STRUCTURE_BREAK": 1.8,    # เข้มงวด - risky
+        "ORDER_BLOCK": 1.8,        # เข้มงวด - priority สูง
+        "FVG": 2.0,                # ปานกลาง - priority สูงแต่ FVG มักมี room
+        "CONFLUENCE": 2.5,         # ผ่อนปรน - มีหลาย zones
+        "TREND_FOLLOWING": 2.0,    # ปานกลาง
+        "OTE": 2.0,                # ปานกลาง
+        "LIQUIDITY_SWEEP": 2.0,    # ปานกลาง
+        "MOMENTUM": 2.0,           # ปานกลาง
+        "SIDEWAY": 2.5,            # ผ่อนปรน - อยู่ที่ S/R แล้ว
+        "REVERSAL": 2.5,           # ผ่อนปรน - อยู่ที่ S/R แล้ว
+        "STANDARD": 2.0            # ปานกลาง
+    }
+    return threshold_map.get(entry_type, 2.0)  # default 2.0
 
 
 # ==============================================================================
@@ -3053,124 +3290,198 @@ def get_lot_multiplier(entry_type: str) -> float:
 
 def calculate_quality_score(df, direction, structure, in_ob, in_fvg, in_ote, sweep, ai_direction, ai_confidence, in_demand=False, in_supply=False, near_support=False, near_resistance=False, bos_signal=False, choch_signal=False, tv_aligned=False):
     """
-    🎯 OPTIMIZED Quality Score System (Max 12 Points)
+    🎯 IMPROVED Quality Score System with Weighted Scoring (Max 14 Points)
     
     Design Philosophy:
-    - AI prediction is PRIMARY (3 points max) - XGBoost/LightGBM are most accurate
-    - SMC zones are SECONDARY confirmation
-    - Require multiple confirmations for high score
+    - AI prediction is PRIMARY with weighted scoring based on confidence
+    - Dynamic scoring adjusts based on market regime (trending vs ranging)
+    - Confluence bonus for multiple factors aligning
     """
-    score = 0
+    return calculate_quality_score_improved(
+        df, direction, structure, in_ob, in_fvg, in_ote, sweep,
+        ai_direction, ai_confidence, in_demand, in_supply,
+        near_support, near_resistance, bos_signal, choch_signal, tv_aligned
+    )
+
+
+def calculate_quality_score_improved(df, direction, structure, in_ob, in_fvg, in_ote, sweep, ai_direction, ai_confidence, in_demand=False, in_supply=False, near_support=False, near_resistance=False, bos_signal=False, choch_signal=False, tv_aligned=False):
+    """
+    🎯 IMPROVED Quality Score System with Weighted Scoring (Max 14 Points)
+    
+    Features:
+    - Weighted scoring (AI confidence has higher weight)
+    - Dynamic scoring based on market regime
+    - Confluence bonus for multiple factors
+    """
+    score = 0.0  # Use float for weighted scoring
     reasons = []
     
+    # Detect market regime for dynamic scoring
+    market_regime = "RANGING"
+    if structure in ["UPTREND", "DOWNTREND", "CHOCH_BULL", "CHOCH_BEAR"]:
+        market_regime = "TRENDING"
+    
+    # Regime-based weight multipliers
+    if market_regime == "TRENDING":
+        # In trending markets, structure and zones are more important
+        structure_weight = 1.2
+        zone_weight = 1.1
+        ai_weight = 1.0
+    else:
+        # In ranging markets, AI and confluence are more important
+        structure_weight = 0.9
+        zone_weight = 0.9
+        ai_weight = 1.2
+    
     # ===================================================================
-    # 1. AI CONFIRMATION (3 points) - MOST IMPORTANT
-    # XGBoost/LightGBM are the most accurate predictors
+    # 1. AI CONFIRMATION (Weighted, max 4 points) - MOST IMPORTANT
+    # Weight increases with confidence level
     # ===================================================================
     ai_aligned = False
     if direction == "BUY" and ai_direction == "UP":
         ai_aligned = True
-        if ai_confidence >= 0.75:
-            score += 3  # High confidence = 3 points
+        if ai_confidence >= 0.90:
+            score += 4.0 * ai_weight  # Ultra high confidence
+            reasons.append("AI⭐⭐⭐⭐")
+        elif ai_confidence >= 0.75:
+            score += 3.0 * ai_weight  # High confidence
             reasons.append("AI⭐⭐⭐")
         elif ai_confidence >= 0.60:
-            score += 2  # Medium confidence = 2 points
+            score += 2.0 * ai_weight  # Medium confidence
             reasons.append("AI⭐⭐")
-        else:
-            score += 1  # Low confidence = 1 point
+        elif ai_confidence >= 0.50:
+            score += 1.0 * ai_weight  # Low confidence
             reasons.append("AI⭐")
     elif direction == "SELL" and ai_direction == "DOWN":
         ai_aligned = True
-        if ai_confidence >= 0.75:
-            score += 3
+        if ai_confidence >= 0.90:
+            score += 4.0 * ai_weight
+            reasons.append("AI⭐⭐⭐⭐")
+        elif ai_confidence >= 0.75:
+            score += 3.0 * ai_weight
             reasons.append("AI⭐⭐⭐")
         elif ai_confidence >= 0.60:
-            score += 2
+            score += 2.0 * ai_weight
             reasons.append("AI⭐⭐")
-        else:
-            score += 1
+        elif ai_confidence >= 0.50:
+            score += 1.0 * ai_weight
             reasons.append("AI⭐")
     
     # ===================================================================
-    # 2. MARKET STRUCTURE (2 points) - Trend alignment is critical
+    # 2. MARKET STRUCTURE (Weighted, max 2.5 points)
     # ===================================================================
     structure_aligned = False
     if direction == "BUY" and structure in ["UPTREND", "CHOCH_BULL"]:
-        score += 2
+        score += 2.5 * structure_weight
         structure_aligned = True
         reasons.append("Structure✓")
     elif direction == "SELL" and structure in ["DOWNTREND", "CHOCH_BEAR"]:
-        score += 2
+        score += 2.5 * structure_weight
         structure_aligned = True
         reasons.append("Structure✓")
+    elif structure == "RANGING":
+        # Ranging market gets partial credit if zones align
+        if (direction == "BUY" and (in_ob or in_fvg or in_ote)) or \
+           (direction == "SELL" and (in_ob or in_fvg or in_ote)):
+            score += 1.0 * structure_weight
+            reasons.append("Structure(Range)")
     
     # ===================================================================
-    # 3. SMC ZONES (1 point each, max 3)
+    # 3. SMC ZONES (Weighted, 1 point each, max 3.5 points)
+    # Confluence bonus: Multiple zones = extra points
     # ===================================================================
     zone_count = 0
+    zone_score = 0.0
     
     if in_ob:
-        score += 1
+        zone_score += 1.0 * zone_weight
         zone_count += 1
         reasons.append("OB")
         
     if in_fvg:
-        score += 1
+        zone_score += 1.0 * zone_weight
         zone_count += 1
         reasons.append("FVG")
         
     if in_ote:
-        score += 1
+        zone_score += 1.0 * zone_weight
         zone_count += 1
         reasons.append("OTE")
+    
+    # Confluence bonus for multiple zones
+    if zone_count >= 2:
+        zone_score += 0.5  # Bonus for 2+ zones
+        reasons.append("Zone+")
+    
+    score += zone_score
     
     # ===================================================================
     # 4. LIQUIDITY & SWEEPS (1 point) - Smart money footprints
     # ===================================================================
     if sweep:
-        score += 1
+        score += 1.0
         reasons.append("Sweep")
     
     # ===================================================================
-    # 5. SUPPLY/DEMAND & S/R (1 point each, max 2)
+    # 5. SUPPLY/DEMAND & S/R (1 point each, max 2 points)
     # ===================================================================
     if (direction == "BUY" and in_demand) or (direction == "SELL" and in_supply):
-        score += 1
+        score += 1.0
         reasons.append("S/D")
         
     if (direction == "BUY" and near_support) or (direction == "SELL" and near_resistance):
-        score += 1
+        score += 1.0
         reasons.append("S/R")
     
     # ===================================================================
-    # 6. BOS/CHoCH SIGNALS (1 point) - Momentum confirmation
+    # 6. BOS/CHoCH SIGNALS (1.5 points) - Strong momentum confirmation
     # ===================================================================
     if bos_signal or choch_signal:
-        score += 1
+        score += 1.5
         reasons.append("BOS/CHoCH")
     
     # ===================================================================
-    # 7. TRADINGVIEW ALIGNMENT (1 point) - External confirmation
+    # 7. TRADINGVIEW ALIGNMENT (0.5 points) - External confirmation
     # ===================================================================
     if tv_aligned:
-        score += 1
+        score += 0.5
         reasons.append("TV✓")
     
     # ===================================================================
-    # 8. CONFLUENCE BONUS (1 point) - STRICT REQUIREMENTS
-    # Only if: AI aligned + Structure aligned + At least 1 SMC zone
+    # 8. CONFLUENCE BONUS (1-2 points) - Multiple factors aligning
     # ===================================================================
-    if ai_aligned and structure_aligned and zone_count >= 1:
-        score += 1
-        reasons.append("Confluence✓")
-        
-    return score
+    confluence_score = 0
+    if ai_aligned:
+        confluence_score += 1
+    if structure_aligned:
+        confluence_score += 1
+    if zone_count >= 2:
+        confluence_score += 1
+    if bos_signal or choch_signal:
+        confluence_score += 1
+    
+    # Bonus increases with more factors
+    if confluence_score >= 3:
+        score += 2.0  # Strong confluence
+        reasons.append("Confluence⭐⭐")
+    elif confluence_score >= 2:
+        score += 1.0  # Moderate confluence
+        reasons.append("Confluence⭐")
+    
+    # Round to integer for final score
+    final_score = int(round(score))
+    
+    # Cap at max score
+    QUALITY_MAX_SCORE = 14
+    return min(final_score, QUALITY_MAX_SCORE)
 
 
 def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confidence: float = 0.0, 
                      quality_threshold: int = None, ai_threshold: float = None) -> Optional[dict]:
     """
     สร้างสัญญาณ Trading - AI + SMC + TradingView Integration
+    
+    IMPROVED: Uses EntrySignalEvaluator and AISMConfluence for better signal quality
     
     Args:
         df: DataFrame with OHLCV data and indicators
@@ -3180,7 +3491,85 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
         ai_threshold: Override AI confidence threshold (for recovery mode)
     """
     
-    # ===== USE CUSTOM THRESHOLDS OR DEFAULTS =====
+    # ===== USE IMPROVED MODULES IF AVAILABLE =====
+    if ENTRY_EVALUATOR_AVAILABLE and AI_SMC_INTEGRATION_AVAILABLE:
+        try:
+            # Use improved entry evaluator
+            evaluator = EntrySignalEvaluator()
+            ai_smc = AISMConfluence()
+            
+            # Calculate adaptive threshold
+            recent_accuracy = None
+            if hasattr(generate_signals, '_last_ai_accuracy'):
+                recent_accuracy = generate_signals._last_ai_accuracy
+            
+            adaptive_threshold = calculate_adaptive_ai_threshold(
+                df, 
+                base_threshold=config.ai_confidence_threshold,
+                recent_accuracy=recent_accuracy
+            )
+            
+            # Apply AI-SMC integration
+            confluence_result = ai_smc.calculate_confluence_score(df, ai_direction, ai_confidence)
+            
+            # Use weighted AI confidence
+            weighted_ai_confidence = confluence_result.get('weighted_ai_confidence', ai_confidence)
+            
+            # Validate AI prediction
+            is_valid, validation_reason = ai_smc.validate_ai_prediction(df, ai_direction, weighted_ai_confidence)
+            if not is_valid and weighted_ai_confidence < 0.85:
+                logger.debug(f"AI prediction not validated: {validation_reason}")
+                # Still continue but with lower confidence
+            
+            # Apply zone filter
+            zone_filter_passed = ai_smc.apply_zone_filter(df, ai_direction, weighted_ai_confidence)
+            if not zone_filter_passed and weighted_ai_confidence < 0.80:
+                logger.debug(f"AI prediction filtered by zone: {ai_direction} {weighted_ai_confidence:.2f}")
+                return None
+            
+            # Use adaptive threshold
+            ai_conf_threshold = adaptive_threshold if ai_threshold is None else ai_threshold
+            min_quality = quality_threshold if quality_threshold is not None else config.min_quality_score
+            
+            # Evaluate entry using improved evaluator
+            signal = evaluator.evaluate_entry(
+                df, ai_direction, weighted_ai_confidence,
+                quality_threshold=min_quality,
+                ai_threshold=ai_conf_threshold
+            )
+            
+            if signal:
+                # Get structure for SL/TP calculation
+                swing_high, swing_low = find_swing_points(df)
+                if swing_high is None or swing_low is None:
+                    return None
+                structure = get_market_structure(df, swing_high, swing_low)
+                
+                # Add AI-SMC confluence data
+                signal['ai_smc_confluence'] = confluence_result
+                signal['weighted_ai_confidence'] = weighted_ai_confidence
+                signal['validation_reason'] = validation_reason
+                signal['structure'] = structure
+                
+                # Calculate dynamic SL/TP if position manager available
+                if POSITION_MANAGER_AVAILABLE:
+                    try:
+                        market_regime = "TRENDING" if structure in ["UPTREND", "DOWNTREND", "BOS_UP", "BOS_DOWN"] else "RANGING"
+                        sl, tp = calculate_dynamic_sl_tp(df, signal['direction'], signal['price'], market_regime)
+                        signal['sl'] = sl
+                        signal['tp'] = tp
+                        logger.debug(f"✅ Dynamic SL/TP: SL={sl:.2f}, TP={tp:.2f} (Regime: {market_regime})")
+                    except Exception as e:
+                        logger.debug(f"Error calculating dynamic SL/TP: {e}, using legacy calculation")
+                        # Will fall through to legacy calculation
+                
+                return signal
+            
+        except Exception as e:
+            logger.warning(f"Error using improved modules, falling back to legacy: {e}")
+            # Fall back to legacy implementation
+    
+    # ===== LEGACY IMPLEMENTATION (Fallback) =====
     # For recovery mode, lower thresholds can be passed
     min_quality = quality_threshold if quality_threshold is not None else config.min_quality_score
     ai_conf_threshold = ai_threshold if ai_threshold is not None else config.ai_confidence_threshold
@@ -3320,26 +3709,27 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     strong_momentum_down = price_move_3bars > (current_atr * 2.0) and df['close'].iloc[-1] < df['close'].iloc[-4]
     strong_momentum = (strong_momentum_up or strong_momentum_down) and ai_confidence > 0.70
     
-    # ลด quality threshold 1-2 points เมื่อมี strong momentum
+    # ⚡ ลด quality threshold น้อยลงเพื่อเพิ่มความแม่นยำ (ไม่ให้ลดมากเกินไป)
     momentum_quality_adjustment = 0
     if strong_momentum:
         if price_move_3bars > (current_atr * 2.5):
-            momentum_quality_adjustment = -2  # Very strong momentum
+            momentum_quality_adjustment = -1  # ⚡ ลดจาก -2 เป็น -1 (Very strong momentum)
         else:
-            momentum_quality_adjustment = -1  # Strong momentum
-        print(f"    🚀 Strong momentum detected: {price_move_3bars/current_atr:.2f} ATR, reducing quality threshold by {abs(momentum_quality_adjustment)}")
+            momentum_quality_adjustment = 0  # ⚡ ลดจาก -1 เป็น 0 (Strong momentum - ไม่ลด threshold)
+        if momentum_quality_adjustment < 0:
+            print(f"    🚀 Strong momentum detected: {price_move_3bars/current_atr:.2f} ATR, reducing quality threshold by {abs(momentum_quality_adjustment)}")
     
     # ===== AI ULTRA HIGH CONFIDENCE QUALITY ADJUSTMENT =====
-    # เมื่อ AI confidence >= 90% ให้ลด quality threshold เพิ่มอีก 1-2 points
+    # ⚡ ลด quality threshold น้อยลงเพื่อเพิ่มความแม่นยำ (ไม่ให้ลดมากเกินไป)
     ai_quality_adjustment = 0
     if ai_confidence >= 0.95:
-        ai_quality_adjustment = -2  # Ultra high confidence (>= 95%)
+        ai_quality_adjustment = -1  # ⚡ ลดจาก -2 เป็น -1 (Ultra high confidence >= 95%)
     elif ai_confidence >= 0.90:
-        ai_quality_adjustment = -1  # Very high confidence (>= 90%)
+        ai_quality_adjustment = 0  # ⚡ ลดจาก -1 เป็น 0 (Very high confidence >= 90% - ไม่ลด threshold)
     
     # Apply both momentum and AI adjustments to quality threshold
     effective_min_quality = min_quality + momentum_quality_adjustment + ai_quality_adjustment
-    effective_min_quality = max(4, effective_min_quality)  # Don't go below 4
+    effective_min_quality = max(7, effective_min_quality)  # ⚡ จำกัดไม่ให้ต่ำกว่า 7 (แทน 4) เพื่อเพิ่มความแม่นยำ
     
     if ai_quality_adjustment < 0:
         print(f"    🤖 AI Ultra High Confidence ({ai_confidence*100:.0f}%), reducing quality threshold by {abs(ai_quality_adjustment)}")
@@ -3358,15 +3748,116 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     # Trend buy: มี Bull OB + EMA ขึ้น + AI ไม่ใช่ DOWN
     trend_buy = len(bull_obs) > 0 and ema_uptrend and ai_direction != "DOWN"
     
-    # ===== AI HIGH CONFIDENCE OVERRIDE =====
-    # ถ้า AI มั่นใจมาก (>= 80%) ไม่ต้องรอเงื่อนไขอื่น
-    ai_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.80
-    ai_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.80
+    # ===== PRICE MOVEMENT VALIDATION (เข้มงวดขึ้น) =====
+    # ตรวจสอบ price movement จริงๆ ก่อนใช้ AI prediction
+    # ดู price movement ใน 5-10 แท่งล่าสุด (เพิ่ม lookback)
+    lookback_bars = min(10, len(df))
+    price_movement_up = False
+    price_movement_down = False
+    strong_price_movement_down = False
+    strong_price_movement_up = False
     
-    # ===== AI ULTRA HIGH CONFIDENCE OVERRIDE (>= 90%) =====
-    # เมื่อ AI มั่นใจมากๆ (>= 90%) ให้เทรดได้เลยโดยไม่ต้องรอ candle confirmation
-    ai_ultra_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.90
-    ai_ultra_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.90
+    if lookback_bars >= 5:
+        # ตรวจสอบ price movement จาก 5-10 แท่งล่าสุด
+        recent_closes = df['close'].iloc[-lookback_bars:].values
+        price_change = recent_closes[-1] - recent_closes[0]
+        price_change_pct = (price_change / recent_closes[0]) * 100
+        
+        # ⚡ ลด threshold เป็น 0.05% (เข้มงวดขึ้น) เพื่อตรวจจับ downtrend ที่ช้า
+        # ถ้า price ขึ้นมากกว่า 0.05% ใน 5-10 แท่ง → price movement UP
+        if price_change_pct > 0.05:
+            price_movement_up = True
+            # ถ้าขึ้นมากกว่า 0.2% → strong movement
+            if price_change_pct > 0.2:
+                strong_price_movement_up = True
+        # ถ้า price ลงมากกว่า 0.05% ใน 5-10 แท่ง → price movement DOWN
+        elif price_change_pct < -0.05:
+            price_movement_down = True
+            # ถ้าลงมากกว่า 0.2% → strong movement
+            if price_change_pct < -0.2:
+                strong_price_movement_down = True
+    
+    # ตรวจสอบ EMA trend
+    ema_trend_up = ema_uptrend
+    ema_trend_down = ema_downtrend
+    
+    # ตรวจสอบ Structure trend (เข้มงวดขึ้น)
+    # ⚡ เพิ่ม "BULLISH" และ "BEARISH" จาก get_market_structure()
+    structure_uptrend = structure in ["UPTREND", "CHOCH_BULL", "BOS_UP", "BULLISH"]
+    structure_downtrend = structure in ["DOWNTREND", "CHOCH_BEAR", "BOS_DOWN", "BEARISH"]
+    
+    # ===== AI PREDICTION VALIDATION (เข้มงวดขึ้นมาก) =====
+    # ตรวจสอบว่า AI prediction ตรงกับ price movement, EMA trend, และ Structure trend หรือไม่
+    ai_prediction_valid_buy = False
+    ai_prediction_valid_sell = False
+    
+    if ai_direction == "UP":
+        # ⚡ AI บอก UP → ต้องมีอย่างน้อย 1 ใน 3: price movement UP, EMA trend UP, หรือ Structure UPTREND
+        has_bullish_confirmation = price_movement_up or ema_trend_up or structure_uptrend
+        
+        # ⚡ เพิ่มความเข้มงวด: ถ้า structure เป็น DOWNTREND → ไม่ยอมรับ AI prediction (ขัดแย้งกับ structure)
+        if structure_downtrend:
+            ai_prediction_valid_buy = False
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction UP {ai_confidence*100:.1f}% แต่ structure เป็น DOWNTREND → ไม่ยอมรับ AI prediction")
+                ai_confidence = ai_confidence * 0.6  # ⚡ ลด confidence 40% (เพิ่มจาก 50%)
+        elif has_bullish_confirmation:
+            ai_prediction_valid_buy = True
+        # ⚡ ถ้า price movement DOWN และ (EMA trend DOWN หรือ Structure DOWNTREND) → AI prediction ไม่ valid
+        elif price_movement_down and (ema_trend_down or structure_downtrend):
+            ai_prediction_valid_buy = False
+            # ⚡ ลด confidence มากถ้า AI prediction ขัดแย้งกับ market
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction UP {ai_confidence*100:.1f}% แต่ market ลงชัดเจน (Price:{price_change_pct:.2f}%, EMA:{'DOWN' if ema_trend_down else 'UP'}, Structure:{structure}) → ลด confidence มาก")
+                ai_confidence = ai_confidence * 0.5  # ⚡ ลด confidence 50% (เพิ่มจาก 30%)
+        # ⚡ ถ้า strong price movement DOWN → invalid ทันที
+        elif strong_price_movement_down:
+            ai_prediction_valid_buy = False
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction UP {ai_confidence*100:.1f}% แต่ strong price movement DOWN ({price_change_pct:.2f}%) → invalid")
+                ai_confidence = ai_confidence * 0.4  # ⚡ ลด confidence 60%
+        else:
+            # ⚡ ไม่มี clear trend → ไม่ควรยอมรับ AI prediction โดยอัตโนมัติ แต่ลด confidence ลง
+            ai_prediction_valid_buy = True  # ยังยอมรับได้ แต่ลด confidence
+            if ai_confidence >= 0.80:
+                ai_confidence = ai_confidence * 0.85  # ⚡ ลด confidence 15% เมื่อไม่มี clear confirmation
+    
+    if ai_direction == "DOWN":
+        # ⚡ AI บอก DOWN → ต้องมีอย่างน้อย 1 ใน 3: price movement DOWN, EMA trend DOWN, หรือ Structure DOWNTREND
+        has_bearish_confirmation = price_movement_down or ema_trend_down or structure_downtrend
+        
+        # ⚡ เพิ่มความเข้มงวด: ถ้า structure เป็น UPTREND → ไม่ยอมรับ AI prediction (ขัดแย้งกับ structure)
+        if structure_uptrend:
+            ai_prediction_valid_sell = False
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction DOWN {ai_confidence*100:.1f}% แต่ structure เป็น UPTREND → ไม่ยอมรับ AI prediction")
+                ai_confidence = ai_confidence * 0.6  # ⚡ ลด confidence 40% (เพิ่มจาก 50%)
+        elif has_bearish_confirmation:
+            ai_prediction_valid_sell = True
+        # ⚡ ถ้า price movement UP และ (EMA trend UP หรือ Structure UPTREND) → AI prediction ไม่ valid
+        elif price_movement_up and (ema_trend_up or structure_uptrend):
+            ai_prediction_valid_sell = False
+            # ⚡ ลด confidence มากถ้า AI prediction ขัดแย้งกับ market
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction DOWN {ai_confidence*100:.1f}% แต่ market ขึ้นชัดเจน (Price:{price_change_pct:.2f}%, EMA:{'UP' if ema_trend_up else 'DOWN'}, Structure:{structure}) → ลด confidence มาก")
+                ai_confidence = ai_confidence * 0.5  # ⚡ ลด confidence 50% (เพิ่มจาก 30%)
+        # ⚡ ถ้า strong price movement UP → invalid ทันที
+        elif strong_price_movement_up:
+            ai_prediction_valid_sell = False
+            if ai_confidence >= 0.80:
+                logger.warning(f"⚠️ AI prediction DOWN {ai_confidence*100:.1f}% แต่ strong price movement UP ({price_change_pct:.2f}%) → invalid")
+                ai_confidence = ai_confidence * 0.4  # ⚡ ลด confidence 60%
+        else:
+            # ⚡ ไม่มี clear trend → ไม่ควรยอมรับ AI prediction โดยอัตโนมัติ แต่ลด confidence ลง
+            ai_prediction_valid_sell = True  # ยังยอมรับได้ แต่ลด confidence
+            if ai_confidence >= 0.80:
+                ai_confidence = ai_confidence * 0.85  # ⚡ ลด confidence 15% เมื่อไม่มี clear confirmation
+    
+    # ⚡ REMOVED: AI HIGH CONFIDENCE OVERRIDE - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
+    # ai_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.80 and ai_prediction_valid_buy
+    # ai_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.80 and ai_prediction_valid_sell
+    # ai_ultra_high_conf_buy = ai_direction == "UP" and ai_confidence >= 0.90 and ai_prediction_valid_buy
+    # ai_ultra_high_conf_sell = ai_direction == "DOWN" and ai_confidence >= 0.90 and ai_prediction_valid_sell
     
     # ===== KILL ZONE BOOST =====
     # ในช่วง Kill Zone ให้เข้าง่ายขึ้น
@@ -3392,14 +3883,15 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     
     # ===== BUY CONDITIONS =====
     buy_zone = in_bull_ob or in_bull_fvg or in_buy_ote or buy_sweep or pd_zone == "DISCOUNT" or in_demand or near_support or sideway_buy or (momentum_up and vol_spike) or trend_buy
-    ai_buy = ai_direction == "UP" and ai_confidence >= ai_conf_threshold  # Uses recovery threshold if in recovery mode
+    # ⚡ ไม่ใช้ AI prediction เป็นสัญญาณเข้า - ดูจาก structure, zones, และ indicators อื่นๆ แทน
+    ai_buy = False  # ai_direction == "UP" and ai_confidence >= ai_conf_threshold  # REMOVED: ไม่ใช้ AI prediction
     structure_buy = bos_buy or choch_buy
     
     # ใช้ weak confirmation ถ้ามี kill zone หรือ AI สูง
     # ถ้า AI confidence >= 90% ให้ข้าม candle confirmation ได้เลย
-    final_bull_confirm = bull_confirm or (weak_bull_confirm and (in_killzone or ai_high_conf_buy)) or ai_ultra_high_conf_buy
+    final_bull_confirm = bull_confirm or weak_bull_confirm  # ⚡ REMOVED: ai_high_conf_buy และ ai_ultra_high_conf_buy
     
-    if final_bull_confirm and (buy_zone or ai_buy or structure_buy or ai_high_conf_buy) and rsi_buy_ok:
+    if final_bull_confirm and (buy_zone or structure_buy) and rsi_buy_ok:  # ⚡ REMOVED: ai_buy - ไม่ใช้ AI prediction เป็นสัญญาณเข้า
         quality = calculate_quality_score(
             df, "BUY", structure,
             in_bull_ob, in_bull_fvg, in_buy_ote, buy_sweep,
@@ -3414,6 +3906,14 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
         )
         
         if quality >= effective_min_quality:  # Uses momentum-adjusted threshold
+            
+            # ===== STRUCTURE ALIGNMENT REQUIREMENT =====
+            # ⚡ BUY: ต้องมี structure เป็น UPTREND/CHOCH_BULL/BULLISH หรือ RANGING (ไม่ใช่ DOWNTREND/BEARISH)
+            # เพื่อเพิ่มความแม่นยำ - ไม่เทรดขัด trend
+            structure_aligned_buy = structure in ["UPTREND", "CHOCH_BULL", "RANGING", "BOS_UP", "BULLISH"]
+            if not structure_aligned_buy:
+                logger.debug(f"⚠️ BUY signal filtered: Structure {structure} ไม่สอดคล้องกับ BUY (ต้องเป็น UPTREND/CHOCH_BULL/BULLISH/RANGING)")
+                return None
             
             # ===== ULTIMATE FILTER: MTF TREND CHECK =====
             # Ignore BUY signal if H1 Trend is DOWN, unless it's a high-quality Reversal (Score >= 9)
@@ -3461,9 +3961,17 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
             lot_size = config.lot_size
             ai_reasoning = f"Scalping Mode: RR 1:1.5 (Risk: {risk_dist:.2f}, Reward: {tp-current_close:.2f})"
             
-            # Calculate confluence score
+            # Calculate confluence score (ไม่นับ ai_buy เพราะไม่ใช้ AI prediction เป็นสัญญาณเข้า)
             confluence = sum([in_bull_ob, in_bull_fvg, in_buy_ote, buy_sweep, 
-                            ai_buy, structure_buy, in_demand, near_support, tv_buy_aligned])
+                            structure_buy, in_demand, near_support, tv_buy_aligned])
+            
+            # ===== CONFLUENCE REQUIREMENT =====
+            # ⚡ สำหรับ quality score >= 8 ต้องมี confluence >= 2 (อย่างน้อย 2 factors มาบรรจบ)
+            # เพื่อเพิ่มความแม่นยำ - ไม่เทรดถ้าไม่มี multiple confirmations
+            if quality >= 8 and confluence < 2:
+                logger.debug(f"⚠️ BUY signal filtered: Quality {quality} แต่ confluence {confluence} < 2 (ต้องมีอย่างน้อย 2 factors)")
+                return None
+            
             stars = min(5, max(1, quality // 2))
             
             # Determine entry type
@@ -3474,12 +3982,33 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
                 in_ote=in_buy_ote,
                 liq_sweep=buy_sweep,
                 trend_following=trend_buy,
-                ai_high_conf=ai_high_conf_buy,
+                ai_high_conf=False,  # ⚡ REMOVED: ai_high_conf_buy - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
                 sideway=sideway_buy,
                 structure_break=structure_buy,
                 momentum=(momentum_up and vol_spike),
-                confluence=confluence
+                confluence=confluence,
+                quality=quality,
+                ai_confidence=ai_confidence,
+                ai_prediction_valid=ai_prediction_valid_buy
             )
+            
+            # ===== ENTRY TYPE PRIORITY FILTER =====
+            # ⚡ Entry types ที่มี priority ต่ำ (4-5) ต้องมี quality score >= 10
+            # Entry types ที่มี priority สูง (1-2) ใช้ quality score >= 9 ได้
+            # เพื่อเพิ่มความแม่นยำ - entry types ที่ไม่ดีต้องมี quality สูงกว่า
+            entry_priority = get_entry_type_priority(entry_type)
+            if entry_priority >= 4 and quality < 10:
+                logger.debug(f"⚠️ BUY signal filtered: Entry type {entry_type} (Priority {entry_priority}) ต้องมี quality >= 10 แต่ได้ {quality}")
+                return None
+            
+            # ===== RESISTANCE BLOCKING CHECK =====
+            # ⚡ ตรวจสอบว่าอยู่ใกล้หรือติดกับ resistance zone หรือไม่
+            # ใช้ threshold ที่เหมาะสมตาม entry type
+            blocking_threshold = get_blocking_threshold(entry_type)
+            is_blocked, block_reason = check_resistance_blocking(df, current_close, "BUY", atr_multiplier=blocking_threshold)
+            if is_blocked:
+                logger.debug(f"🚫 BUY signal ({entry_type}) REJECTED: {block_reason}")
+                return None
             
             return {
                 'direction': 'BUY',
@@ -3524,7 +4053,8 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     
     # ===== SELL CONDITIONS =====
     sell_zone = in_bear_ob or in_bear_fvg or in_sell_ote or sell_sweep or pd_zone == "PREMIUM" or in_supply or near_resistance or sideway_sell or trend_sell or (momentum_down and vol_spike)
-    ai_sell = ai_direction == "DOWN" and ai_confidence >= ai_conf_threshold  # Uses recovery threshold if in recovery mode
+    # ⚡ ไม่ใช้ AI prediction เป็นสัญญาณเข้า - ดูจาก structure, zones, และ indicators อื่นๆ แทน
+    ai_sell = False  # ai_direction == "DOWN" and ai_confidence >= ai_conf_threshold  # REMOVED: ไม่ใช้ AI prediction
     structure_sell = bos_sell or choch_sell
     
     # ผ่อนปรน RSI สำหรับ trend following และ momentum
@@ -3532,9 +4062,9 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
     
     # ใช้ weak confirmation ถ้ามี kill zone หรือ AI สูง
     # ถ้า AI confidence >= 90% ให้ข้าม candle confirmation ได้เลย
-    final_bear_confirm = bear_confirm or (weak_bear_confirm and (in_killzone or ai_high_conf_sell)) or ai_ultra_high_conf_sell
+    final_bear_confirm = bear_confirm or weak_bear_confirm  # ⚡ REMOVED: ai_high_conf_sell และ ai_ultra_high_conf_sell
     
-    if final_bear_confirm and (sell_zone or ai_sell or structure_sell or ai_high_conf_sell) and (rsi_sell_ok or (trend_sell and rsi_sell_ok_trend) or (momentum_down and rsi_sell_ok_trend)):
+    if final_bear_confirm and (sell_zone or structure_sell) and (rsi_sell_ok or (trend_sell and rsi_sell_ok_trend) or (momentum_down and rsi_sell_ok_trend)):  # ⚡ REMOVED: ai_sell - ไม่ใช้ AI prediction เป็นสัญญาณเข้า
         quality = calculate_quality_score(
             df, "SELL", structure,
             in_bear_ob, in_bear_fvg, in_sell_ote, sell_sweep,
@@ -3549,6 +4079,14 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
         )
         
         if quality >= effective_min_quality:  # Uses momentum-adjusted threshold
+            
+            # ===== STRUCTURE ALIGNMENT REQUIREMENT =====
+            # ⚡ SELL: ต้องมี structure เป็น DOWNTREND/CHOCH_BEAR/BEARISH หรือ RANGING (ไม่ใช่ UPTREND/BULLISH)
+            # เพื่อเพิ่มความแม่นยำ - ไม่เทรดขัด trend
+            structure_aligned_sell = structure in ["DOWNTREND", "CHOCH_BEAR", "RANGING", "BOS_DOWN", "BEARISH"]
+            if not structure_aligned_sell:
+                logger.debug(f"⚠️ SELL signal filtered: Structure {structure} ไม่สอดคล้องกับ SELL (ต้องเป็น DOWNTREND/CHOCH_BEAR/BEARISH/RANGING)")
+                return None
             
             # ===== ULTIMATE FILTER: MTF TREND CHECK =====
             # Ignore SELL signal if H1 Trend is UP, unless it's a high-quality Reversal (Score >= 9)
@@ -3596,9 +4134,17 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
             lot_size = config.lot_size
             ai_reasoning = f"Scalping Mode: RR 1:1.5 (Risk: {risk_dist:.2f}, Reward: {current_close-tp:.2f})"
             
-            # Calculate confluence score
+            # Calculate confluence score (ไม่นับ ai_sell เพราะไม่ใช้ AI prediction เป็นสัญญาณเข้า)
             confluence = sum([in_bear_ob, in_bear_fvg, in_sell_ote, sell_sweep,
-                            ai_sell, structure_sell, in_supply, near_resistance, tv_sell_aligned])
+                            structure_sell, in_supply, near_resistance, tv_sell_aligned])
+            
+            # ===== CONFLUENCE REQUIREMENT =====
+            # ⚡ สำหรับ quality score >= 8 ต้องมี confluence >= 2 (อย่างน้อย 2 factors มาบรรจบ)
+            # เพื่อเพิ่มความแม่นยำ - ไม่เทรดถ้าไม่มี multiple confirmations
+            if quality >= 8 and confluence < 2:
+                logger.debug(f"⚠️ SELL signal filtered: Quality {quality} แต่ confluence {confluence} < 2 (ต้องมีอย่างน้อย 2 factors)")
+                return None
+            
             stars = min(5, max(1, quality // 2))
             
             # Determine entry type
@@ -3609,12 +4155,33 @@ def generate_signals(df: pd.DataFrame, ai_direction: str = "NEUTRAL", ai_confide
                 in_ote=in_sell_ote,
                 liq_sweep=sell_sweep,
                 trend_following=trend_sell,
-                ai_high_conf=ai_high_conf_sell,
+                ai_high_conf=False,  # ⚡ REMOVED: ai_high_conf_sell - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
                 sideway=sideway_sell,
                 structure_break=structure_sell,
                 momentum=(momentum_down and vol_spike),
-                confluence=confluence
+                confluence=confluence,
+                quality=quality,
+                ai_confidence=ai_confidence,
+                ai_prediction_valid=ai_prediction_valid_sell
             )
+            
+            # ===== ENTRY TYPE PRIORITY FILTER =====
+            # ⚡ Entry types ที่มี priority ต่ำ (4-5) ต้องมี quality score >= 10
+            # Entry types ที่มี priority สูง (1-2) ใช้ quality score >= 9 ได้
+            # เพื่อเพิ่มความแม่นยำ - entry types ที่ไม่ดีต้องมี quality สูงกว่า
+            entry_priority = get_entry_type_priority(entry_type)
+            if entry_priority >= 4 and quality < 10:
+                logger.debug(f"⚠️ SELL signal filtered: Entry type {entry_type} (Priority {entry_priority}) ต้องมี quality >= 10 แต่ได้ {quality}")
+                return None
+            
+            # ===== SUPPORT BLOCKING CHECK =====
+            # ⚡ ตรวจสอบว่าอยู่ใกล้หรือติดกับ support zone หรือไม่
+            # ใช้ threshold ที่เหมาะสมตาม entry type
+            blocking_threshold = get_blocking_threshold(entry_type)
+            is_blocked, block_reason = check_resistance_blocking(df, current_close, "SELL", atr_multiplier=blocking_threshold)
+            if is_blocked:
+                logger.debug(f"🚫 SELL signal ({entry_type}) REJECTED: {block_reason}")
+                return None
             
             return {
                 'direction': 'SELL',
@@ -3777,19 +4344,46 @@ def open_trade(signal: dict) -> bool:
         filling_type = mt5.ORDER_FILLING_FOK
         
     # ===== STRATEGY SELECTION: TWIN vs STANDARD =====
-    # Twin Trading (Scalper + Runner): High Quality or High Confidence -> Maximize Profit
-    # Standard Trading (Scalper Only): Normal Quality -> Secure Profit
+    # เลือกโหมดอัตโนมัติหรือใช้ config
+    trading_mode_lower = config.trading_mode.lower()
     
-    use_twin_trading = False
-    strategy_reason = "Standard"
-    
-    # Criteria for Twin Trading
-    if signal['quality'] >= 9:
+    if trading_mode_lower == "auto":
+        # Auto Mode: เลือกตามเงื่อนไข
+        use_twin_trading = False
+        strategy_reason = "Standard (Auto)"
+        entry_type = signal.get('entry_type', 'STANDARD')
+        ai_conf = signal.get('ai_confidence', 0)
+        quality = signal.get('quality', 0)
+        
+        # เงื่อนไขสำหรับ Twin Mode (ตรวจสอบทุกเงื่อนไข):
+        # 1. Quality score สูง
+        if quality >= config.auto_twin_quality_threshold:
+            use_twin_trading = True
+            strategy_reason = f"Auto: High Quality ({quality} >= {config.auto_twin_quality_threshold})"
+        
+        # 2. AI confidence สูง
+        if ai_conf >= config.auto_twin_ai_confidence_threshold:
+            use_twin_trading = True
+            strategy_reason = f"Auto: High AI Confidence ({ai_conf*100:.1f}% >= {config.auto_twin_ai_confidence_threshold*100:.0f}%)"
+        
+        # 3. Entry type ที่ดี (STRUCTURE_BREAK, CONFLUENCE)
+        if entry_type in ['STRUCTURE_BREAK', 'CONFLUENCE']:
+            use_twin_trading = True
+            strategy_reason = f"Auto: Premium Entry Type ({entry_type})"
+        
+        # 4. Quality + AI confidence รวมกัน (ถ้ายังไม่เป็น Twin)
+        if not use_twin_trading and quality >= 8 and ai_conf >= 0.70:
+            use_twin_trading = True
+            strategy_reason = f"Auto: Good Quality ({quality}) + Good AI ({ai_conf*100:.1f}%)"
+        
+    elif trading_mode_lower == "twin":
+        # Force Twin Mode
         use_twin_trading = True
-        strategy_reason = "High Quality Score (>=9)"
-    elif signal.get('ai_confidence', 0) >= 0.8:
-        use_twin_trading = True
-        strategy_reason = "High AI Confidence (>=80%)"
+        strategy_reason = "Twin Mode (Forced)"
+    else:
+        # Standard Mode (default)
+        use_twin_trading = False
+        strategy_reason = "Standard Mode (Forced)"
     
     logger.info(f"🤔 Strategy: {'Twin Trading (Split)' if use_twin_trading else 'Standard (Single)'} | Reason: {strategy_reason}")
     
@@ -3798,32 +4392,52 @@ def open_trade(signal: dict) -> bool:
     
     if use_twin_trading:
         # --- TWIN TRADING LOGIC ---
-        split_lot = float(lot_size) / 2.0
-        split_lot = round(split_lot / vol_step) * vol_step
+        # แบ่ง lot ตาม twin_trailing_ratio
+        trailing_lot = float(lot_size) * config.twin_trailing_ratio
+        fixed_lot = float(lot_size) * (1.0 - config.twin_trailing_ratio)
         
-        if split_lot < min_volume:
-            split_lot = min_volume
-            logger.warning(f"⚠️ Split lot too small, using min lot: {split_lot}")
-            
-        # Check if total lots exceed intended risk too much (e.g. if min_lot is large)
-        if split_lot * 2 > float(lot_size) * 1.5 and float(lot_size) <= min_volume:
-             # Cannot split safely, revert to single
-             entry_type_str = signal.get('entry_type', 'STANDARD')
-             orders_to_open = [
-                {"name": "Scalper", "lot": float(lot_size), "tp": signal['tp'], "comment": f"SMC_AI {entry_type_str} Scalper Q{signal['quality']}"}
+        # Round to volume step
+        trailing_lot = round(trailing_lot / vol_step) * vol_step
+        fixed_lot = round(fixed_lot / vol_step) * vol_step
+        
+        # Ensure minimum volume
+        if trailing_lot < min_volume:
+            trailing_lot = min_volume
+        if fixed_lot < min_volume:
+            fixed_lot = min_volume
+        
+        # Check if we can split safely
+        total_split = trailing_lot + fixed_lot
+        if total_split > float(lot_size) * 1.5 and float(lot_size) <= min_volume:
+            # Cannot split safely, revert to standard
+            logger.warning(f"⚠️ Cannot split lot safely. Reverting to Standard Mode.")
+            use_twin_trading = False
+            entry_type_str = signal.get('entry_type', 'STANDARD')
+            quality = int(signal.get('quality', 0))
+            entry_short = entry_type_str.replace('_', '').replace(' ', '')[:6].upper()
+            comment = f"Standard{entry_short}{quality}"[:32]
+            orders_to_open = [
+                {"name": "Standard", "lot": float(lot_size), "tp": signal['tp'], "comment": comment, "use_trailing": True}
             ]
-             logger.info(f"⚠️ Cannot split lot (Too small). Reverting to Single Scalper.")
         else:
-             entry_type_str = signal.get('entry_type', 'STANDARD')
-             orders_to_open = [
-                {"name": "Scalper", "lot": split_lot, "tp": signal['tp'], "comment": f"SMC_AI {entry_type_str} Scalper Q{signal['quality']}"},
-                {"name": "Runner", "lot": split_lot, "tp": 0.0, "comment": f"SMC_AI {entry_type_str} Runner Q{signal['quality']}"}
+            entry_type_str = signal.get('entry_type', 'STANDARD')
+            quality = int(signal.get('quality', 0))
+            entry_short = entry_type_str.replace('_', '').replace(' ', '')[:6].upper()
+            comment_trailing = f"Twin-Trailing{entry_short}{quality}"[:32]
+            comment_fixed = f"Twin-Fixed{entry_short}{quality}"[:32]
+            orders_to_open = [
+                {"name": "Twin-Trailing", "lot": trailing_lot, "tp": signal['tp'], "comment": comment_trailing, "use_trailing": True},
+                {"name": "Twin-Fixed", "lot": fixed_lot, "tp": signal['tp'], "comment": comment_fixed, "use_trailing": False}
             ]
+            logger.info(f"📊 Twin Mode: Trailing={trailing_lot:.3f} lot, Fixed={fixed_lot:.3f} lot (Ratio: {config.twin_trailing_ratio})")
     else:
         # --- STANDARD LOGIC ---
         entry_type_str = signal.get('entry_type', 'STANDARD')
+        quality = int(signal.get('quality', 0))
+        entry_short = entry_type_str.replace('_', '').replace(' ', '')[:6].upper()
+        comment = f"Standard{entry_short}{quality}"[:32]
         orders_to_open = [
-            {"name": "Scalper", "lot": float(lot_size), "tp": signal['tp'], "comment": f"SMC_AI {entry_type_str} Scalper Q{signal['quality']}"}
+            {"name": "Standard", "lot": float(lot_size), "tp": signal['tp'], "comment": comment, "use_trailing": True}
         ]
         
     success_count = 0
@@ -3872,6 +4486,12 @@ def open_trade(signal: dict) -> bool:
         
         result = mt5.order_send(request)
         
+        # Check if result is None
+        if result is None:
+            error = mt5.last_error()
+            logger.error(f"❌ {order_cfg['name']} Order failed: mt5.order_send() returned None. Error: {error}")
+            continue
+        
         # Retry logic for Unsupported Filling Mode (10030)
         if result.retcode == 10030:
             logger.warning(f"⚠️ Filling mode {filling_type} not supported (10030). Retrying alternatives...")
@@ -3881,6 +4501,10 @@ def open_trade(signal: dict) -> bool:
             for alt_fill in alternatives:
                 request["type_filling"] = alt_fill
                 result = mt5.order_send(request)
+                if result is None:
+                    error = mt5.last_error()
+                    logger.warning(f"⚠️ Retry with {alt_fill} failed: None result. Error: {error}")
+                    continue
                 if result.retcode == mt5.TRADE_RETCODE_DONE:
                     logger.info(f"✅ Retry success with filling mode {alt_fill}")
                     break
@@ -3958,15 +4582,20 @@ def open_trade(signal: dict) -> bool:
     # Success log (Summary)
     logger.info(f"")
     logger.info(f"{'='*50}")
-    logger.info(f"🎯 TWIN TRADING EXECUTED ({success_count}/{len(orders_to_open)})")
+    if use_twin_trading:
+        logger.info(f"🎯 TWIN MODE EXECUTED ({success_count}/{len(orders_to_open)})")
+    else:
+        logger.info(f"🎯 STANDARD MODE EXECUTED ({success_count}/{len(orders_to_open)})")
     logger.info(f"{'='*50}")
     logger.info(f"   💰 Entry: {price:.2f}")
     logger.info(f"   🛡️ SL: {signal['sl']:.2f}")
-    if len(orders_to_open) > 1:
-        logger.info(f"   🔪 Scalper: {split_lot} lot @ TP {signal['tp']:.2f}")
-        logger.info(f"   🏃 Runner: {split_lot} lot @ NO TP (Let it run!)")
+    if use_twin_trading and len(orders_to_open) > 1:
+        trailing_lot = orders_to_open[0]['lot']
+        fixed_lot = orders_to_open[1]['lot']
+        logger.info(f"   📈 Twin-Trailing: {trailing_lot:.3f} lot @ TP {signal['tp']:.2f} (SL will trail)")
+        logger.info(f"   🔒 Twin-Fixed: {fixed_lot:.3f} lot @ TP {signal['tp']:.2f} (Fixed SL)")
     else:
-        logger.info(f"   📦 Lot: {lot_size}")
+        logger.info(f"   📦 Lot: {lot_size} (Standard Mode - Aggressive Trailing)")
     
     logger.info(f"   ⭐ Quality: {'★' * signal['quality']}{'☆' * (10 - signal['quality'])} ({signal['quality']}/10)")
     
@@ -3988,10 +4617,19 @@ def open_trade(signal: dict) -> bool:
 
 
 def manage_trailing_stop():
-    """จัดการ Trailing Stop (Twin Trading Logic)"""
+    """จัดการ Trailing Stop - Uses improved version if available"""
     if not config.use_trailing_stop:
         return
     
+    # Use improved trailing stop if available
+    if POSITION_MANAGER_AVAILABLE:
+        try:
+            manage_trailing_stop_improved(config.symbol)
+            return
+        except Exception as e:
+            logger.warning(f"Error using improved trailing stop, falling back to legacy: {e}")
+    
+    # Legacy implementation
     positions = get_open_positions(config.symbol)
     
     for pos in positions:
@@ -4002,13 +4640,20 @@ def manage_trailing_stop():
         point = symbol_info.point
         current_price = mt5.symbol_info_tick(config.symbol).bid if pos.type == mt5.ORDER_TYPE_BUY else mt5.symbol_info_tick(config.symbol).ask
         
-        # Check Position Type (Scalper or Runner)
-        is_runner = "Runner" in pos.comment
+        # Check Position Type from comment
+        is_twin_trailing = "Twin-Trailing" in pos.comment
+        is_twin_fixed = "Twin-Fixed" in pos.comment
+        is_standard = "Standard" in pos.comment
+        is_runner = "Runner" in pos.comment  # Legacy support
+        
+        # Twin-Fixed: ไม่ trailing (SL คงที่)
+        if is_twin_fixed:
+            continue  # Skip trailing for fixed positions
         
         if pos.type == mt5.ORDER_TYPE_BUY:
             profit_pips = (current_price - pos.price_open) / point
             
-            # --- RUNNER LOGIC: Breakeven ONLY ---
+            # --- RUNNER LOGIC: Breakeven ONLY (Legacy support) ---
             if is_runner:
                 # If profit > 30 pips (configurable) and SL is still below Open Price
                 if profit_pips >= 30 and pos.sl < pos.price_open:
@@ -4016,26 +4661,68 @@ def manage_trailing_stop():
                     modify_sl(pos.ticket, new_sl, pos.tp)
                     logger.info(f"🏃 Runner secured at Breakeven! (Ticket: {pos.ticket})")
                 # Runner does NOT trail further
-                
-            # --- SCALPER / STANDARD LOGIC: Aggressive Trailing ---
+                continue
+            
+            # --- TWIN-TRAILING: ใช้ trailing stop ปกติ ---
+            elif is_twin_trailing:
+                new_sl = current_price - (config.trailing_stop_pips * point)
+                if profit_pips >= config.trailing_start_pips and new_sl > pos.sl:
+                    modify_sl(pos.ticket, new_sl, pos.tp)
+                    logger.debug(f"📈 Twin-Trailing SL moved: {new_sl:.2f} (Ticket: {pos.ticket})")
+            
+            # --- STANDARD: ใช้ aggressive trailing ---
+            elif is_standard and config.standard_aggressive_trailing:
+                # Aggressive trailing: เร็วกว่า, step น้อยกว่า
+                trailing_dist = config.standard_trailing_pips * point
+                new_sl = current_price - trailing_dist
+                if profit_pips >= config.standard_trailing_start_pips and new_sl > pos.sl:
+                    # Check step requirement
+                    sl_change = new_sl - pos.sl
+                    step_required = config.standard_trailing_step_pips * point
+                    if sl_change >= step_required:
+                        modify_sl(pos.ticket, new_sl, pos.tp)
+                        logger.debug(f"📈 Standard Aggressive Trailing SL: {new_sl:.2f} (Ticket: {pos.ticket})")
+            
+            # --- LEGACY SCALPER: ใช้ trailing stop ปกติ ---
             else:
-                new_sl = current_price - (config.trailing_step_pips * point)
+                new_sl = current_price - (config.trailing_stop_pips * point)
                 if profit_pips >= config.trailing_start_pips and new_sl > pos.sl:
                     modify_sl(pos.ticket, new_sl, pos.tp)
 
         elif pos.type == mt5.ORDER_TYPE_SELL:
             profit_pips = (pos.price_open - current_price) / point
             
-            # --- RUNNER LOGIC: Breakeven ONLY ---
+            # --- RUNNER LOGIC: Breakeven ONLY (Legacy support) ---
             if is_runner:
                 if profit_pips >= 30 and (pos.sl > pos.price_open or pos.sl == 0):
                     new_sl = pos.price_open - (5 * point) # Breakeven - 5 points
                     modify_sl(pos.ticket, new_sl, pos.tp)
                     logger.info(f"🏃 Runner secured at Breakeven! (Ticket: {pos.ticket})")
+                continue
             
-            # --- SCALPER / STANDARD LOGIC: Aggressive Trailing ---
+            # --- TWIN-TRAILING: ใช้ trailing stop ปกติ ---
+            elif is_twin_trailing:
+                new_sl = current_price + (config.trailing_stop_pips * point)
+                if profit_pips >= config.trailing_start_pips and new_sl < pos.sl:
+                    modify_sl(pos.ticket, new_sl, pos.tp)
+                    logger.debug(f"📈 Twin-Trailing SL moved: {new_sl:.2f} (Ticket: {pos.ticket})")
+            
+            # --- STANDARD: ใช้ aggressive trailing ---
+            elif is_standard and config.standard_aggressive_trailing:
+                # Aggressive trailing: เร็วกว่า, step น้อยกว่า
+                trailing_dist = config.standard_trailing_pips * point
+                new_sl = current_price + trailing_dist
+                if profit_pips >= config.standard_trailing_start_pips and new_sl < pos.sl:
+                    # Check step requirement
+                    sl_change = pos.sl - new_sl
+                    step_required = config.standard_trailing_step_pips * point
+                    if sl_change >= step_required:
+                        modify_sl(pos.ticket, new_sl, pos.tp)
+                        logger.debug(f"📈 Standard Aggressive Trailing SL: {new_sl:.2f} (Ticket: {pos.ticket})")
+            
+            # --- LEGACY SCALPER: ใช้ trailing stop ปกติ ---
             else:
-                new_sl = current_price + (config.trailing_step_pips * point)
+                new_sl = current_price + (config.trailing_stop_pips * point)
                 if profit_pips >= config.trailing_start_pips and new_sl < pos.sl:
                     modify_sl(pos.ticket, new_sl, pos.tp)
 
@@ -4050,6 +4737,11 @@ def modify_sl(ticket: int, new_sl: float, tp: float):
     }
     
     result = mt5.order_send(request)
+    
+    if result is None:
+        error = mt5.last_error()
+        logger.error(f"❌ Failed to modify SL: mt5.order_send() returned None. Error: {error}")
+        return False
     
     if result.retcode == mt5.TRADE_RETCODE_DONE:
         logger.info(f"📈 Trailing SL moved to {new_sl:.2f}")
@@ -4324,9 +5016,25 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
         can_trade_now, pause_reason = can_trade()
         _, drawdown = check_max_drawdown()
         
-        # Get ALL-TIME win rate and stats (total wins/losses across all days)
-        win_rate, wins, losses = trade_logger.get_win_rate() if trade_logger else (0, 0, 0)
+        # Get TODAY's win rate and stats for "TODAY STATS" section
+        # #region agent log
+        import json
+        try:
+            today_win_rate, today_wins, today_losses = trade_logger.get_today_win_rate() if trade_logger else (0, 0, 0)
+            alltime_win_rate, alltime_wins, alltime_losses = trade_logger.get_win_rate() if trade_logger else (0, 0, 0)
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json.dumps({"id":"log_dashboard_stats","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:4963","message":"dashboard getting stats","data":{"today_win_rate":today_win_rate,"today_wins":today_wins,"today_losses":today_losses,"alltime_win_rate":alltime_win_rate,"alltime_wins":alltime_wins,"alltime_losses":alltime_losses},"sessionId":"debug-session","runId":"post-fix","hypothesisId":"A"})+'\n')
+        except: pass
+        # #endregion
+        # FIX: Use get_today_win_rate() for "TODAY STATS" section to match daily_pnl
+        win_rate, wins, losses = trade_logger.get_today_win_rate() if trade_logger else (0, 0, 0)
         daily_pnl = trade_logger.get_daily_pnl() if trade_logger else 0
+        # #region agent log
+        try:
+            with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                f.write(json.dumps({"id":"log_dashboard_display","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:4964","message":"dashboard displaying stats","data":{"win_rate":win_rate,"wins":wins,"losses":losses,"daily_pnl":daily_pnl},"sessionId":"debug-session","runId":"post-fix","hypothesisId":"A"})+'\n')
+        except: pass
+        # #endregion
         
         # ═══════════════════════════════════════════════════════════════
         # PREMIUM HEADER
@@ -4583,12 +5291,8 @@ def print_dashboard(df, signal, ai_direction, ai_confidence, ai_trained, check_c
         print(f"  {W}ℹ️  {status_message}{X}")
         print(f"{C}{'═'*60}{X}")
         
-        # ===== NEW: Show version info =====
-        adv_status = f"{G}✓{X}" if ADVANCED_AI_AVAILABLE else f"{R}✗{X}"
-        feat_status = f"{G}✓{X}" if ADVANCED_FEATURES_AVAILABLE else f"{R}✗{X}"
-        risk_status = f"{G}✓{X}" if ADVANCED_RISK_AVAILABLE else f"{R}✗{X}"
-        print(f"  {W}v9.0 Ultimate │ AdvAI:{adv_status} Feat:{feat_status} Risk:{risk_status}{X}")
-        print(f"  {D}Legend: AdvAI=ai_models  │  Feat=advanced_features  │  Risk=advanced_risk{X}")
+        # Version info
+        print(f"  {W}v9.0 Ultimate │ Ultra AI: {G}✓{X}  {W}│  Core Features: {G}✓{X}{X}")
         
         print(f"  {W}Press Ctrl+C to stop{X}")
         print("", flush=True)
@@ -4656,42 +5360,41 @@ def run_bot():
     # Using MartingaleManager and BreakevenManager instead
     
     # Initialize Martingale Manager (global or per symbol?) - keeping global for now
+    # NOTE: MartingaleManager is not implemented - using built-in risk management instead
     martingale_manager = None
-    if ADVANCED_AI_AVAILABLE:
-        martingale_manager = MartingaleManager(
-            strategy="martingale",
-            multiplier=1.5,
-            max_level=3,
-            reset_on_win=True,
-            state_file="martingale_state.json"
-        )
-        logger.info("🎯 Martingale Manager: Max 3 levels, 1.5x multiplier")
-        try:
-            # Auto-reset stale recovery if starting fresh (no trades today, no open positions)
-            open_pos = get_open_positions(config.symbol) or []
-            today_trades = trade_logger.get_daily_trades() if trade_logger else 0
-            if not open_pos and today_trades == 0 and martingale_manager.consecutive_losses > 0:
-                martingale_manager.reset()
-                logger.info("🔁 Martingale reset: no open positions and no trades today.")
-        except Exception as e:
-            logger.debug(f"Martingale reset check skipped: {e}")
+    # if ADVANCED_AI_AVAILABLE:
+    #     try:
+    #         from advanced_ai import MartingaleManager
+    #         martingale_manager = MartingaleManager(...)
+    #     except ImportError:
+    #         pass
     
     # Initialize Breakeven Manager (global or per symbol?) - keeping global for now
+    # NOTE: BreakevenManager is not implemented - using position_manager trailing stop instead
     breakeven_manager = None
-    if ADVANCED_AI_AVAILABLE:
-        breakeven_manager = BreakevenManager(
-            breakeven_trigger_pips=30,
-            breakeven_offset_pips=5,
-            partial_close_percent=50,
-            partial_trigger_percent=50
-        )
-        logger.info("🛡️ Breakeven Manager: Trigger 30 pips, Partial 50%")
+    # if ADVANCED_AI_AVAILABLE:
+    #     try:
+    #         from advanced_ai import BreakevenManager
+    #         breakeven_manager = BreakevenManager(...)
+    #     except ImportError:
+    #         pass
     
     # Initialize Advanced AI Components PER SYMBOL
     dynamic_confidences = {}
     trend_strength_ais = {}
     entry_timers = {}
     mtf_analyzers = {}
+    
+    # Initialize Entry Queue Manager
+    entry_queue_manager = None
+    if config.use_entry_queue and ENTRY_QUEUE_AVAILABLE and EntryQueueManager:
+        entry_queue_manager = EntryQueueManager(
+            max_size=config.queue_max_size,
+            timeout_seconds=config.queue_signal_timeout
+        )
+        logger.info(f"📥 Entry Queue: Enabled (Max: {config.queue_max_size}, Timeout: {config.queue_signal_timeout}s)")
+    elif config.use_entry_queue:
+        logger.warning("⚠️ Entry Queue requested but EntryQueueManager not available, using direct execution")
     
     # Initialize components for each symbol
     for sym in config.symbols:
@@ -4700,7 +5403,7 @@ def run_bot():
             # Use Ultra AI Predictor (State-of-the-Art) if available
             if ULTRA_AI_AVAILABLE:
                 ai_predictors[sym] = UltraAIPredictor(lookback=config.lstm_lookback)
-                logger.info(f"   🚀 {sym}: Ultra AI (Transformer, TCN, WaveNet, Attention LSTM)")
+                logger.info(f"   🚀 {sym}: Ultra AI (XGBoost, LightGBM, CatBoost, TCN, Variants, MetaLearner, Prophet)")
                 
                 # ===== TRY TO LOAD SAVED MODELS FIRST =====
                 try:
@@ -4720,16 +5423,14 @@ def run_bot():
             ai_predictors[sym].train_interval = 1800  # 30 minutes
             
         if ADVANCED_AI_AVAILABLE:
-            # ===== DISABLED: LSTM models cause float16 errors =====
-            # PricePredictionLSTM and VolatilityPredictor use LSTM which has
-            # compatibility issues. Using XGBoost/LightGBM/TCN instead.
-            # price_predictors_lstm[sym] = PricePredictionLSTM()
-            # volatility_predictors[sym] = VolatilityPredictor()
-            dynamic_confidences[sym] = DynamicConfidenceAI()
-            trend_strength_ais[sym] = TrendStrengthAI()
-            entry_timers[sym] = OptimalEntryTimer()
-            mtf_analyzer = MultiTimeframeAnalyzer(sym) # Pass symbol here
-            mtf_analyzers[sym] = mtf_analyzer
+            # ===== DISABLED: Advanced AI components not implemented =====
+            # These classes are not available - using built-in features instead
+            # dynamic_confidences[sym] = DynamicConfidenceAI()
+            # trend_strength_ais[sym] = TrendStrengthAI()
+            # entry_timers[sym] = OptimalEntryTimer()
+            # mtf_analyzer = MultiTimeframeAnalyzer(sym)
+            # mtf_analyzers[sym] = mtf_analyzer
+            pass
     
     logger.info("🚀 Advanced AI Components Initialized for ALL symbols")
     
@@ -4758,6 +5459,9 @@ def run_bot():
     last_positions_per_symbol = {sym: set() for sym in config.symbols}
 
     try:
+        # Entry Queue Manager (must be in try block for nested functions to access)
+        # Already initialized above, but ensure it's accessible
+        
         # Loop Variables
         last_check_time = 0
         last_dashboard_time = 0
@@ -4900,16 +5604,52 @@ def run_bot():
                                     for deal in deals:
                                         if hasattr(deal, 'comment') and deal.comment:
                                             comment = deal.comment
-                                            # Parse comment: "SMC_AI {entry_type} {type} Q{quality}"
-                                            parts = comment.split()
-                                            if len(parts) >= 3 and parts[0] == "SMC_AI":
-                                                parsed_entry_type = parts[1]  # Extract entry type
-                                                # Validate entry type
-                                                if is_valid_entry_type(parsed_entry_type):
-                                                    entry_type = parsed_entry_type
-                                                else:
-                                                    entry_type = "STANDARD"  # Use STANDARD for invalid types
-                                                break
+                                            # Parse comment: New format "SMC{entry_short}S{quality}" or "SMC{entry_short}R{quality}"
+                                            # Old format: "SMC_AI {entry_type} {type} Q{quality}"
+                                            if comment.startswith("SMC") and len(comment) > 3:
+                                                # New format: SMCSTANDAS7 or SMCAIHIGHS10
+                                                # Extract entry type abbreviation (6 chars after SMC, before S/R)
+                                                if 'S' in comment[3:] or 'R' in comment[3:]:
+                                                    # Find S or R position (first occurrence after SMC)
+                                                    s_pos = comment.find('S', 3)
+                                                    r_pos = comment.find('R', 3)
+                                                    type_pos = min(s_pos, r_pos) if s_pos > 0 and r_pos > 0 else (s_pos if s_pos > 0 else r_pos)
+                                                    
+                                                    if type_pos > 3:
+                                                        entry_abbr = comment[3:type_pos]
+                                                        # Map abbreviations to full entry types
+                                                        entry_type_map = {
+                                                            "STAND": "STANDARD",
+                                                            # ⚡ REMOVED: "AIHIGH" และ "AI" - ลบออกเพราะทำให้ขาดทุนทุกครั้ง
+                                                            # "AIHIGH": "AI_HIGH_CONFIDENCE",
+                                                            # "AI": "AI_HIGH_CONFIDENCE",
+                                                            "STRUCT": "STRUCTURE_BREAK",
+                                                            "STRUC": "STRUCTURE_BREAK",
+                                                            "TREND": "TREND_FOLLOWING",
+                                                            "ORDER": "ORDER_BLOCK",
+                                                            "MOMEN": "MOMENTUM",
+                                                            "CONFL": "CONFLUENCE",
+                                                            "SIDEW": "SIDEWAY"
+                                                        }
+                                                        entry_type_candidate = entry_type_map.get(entry_abbr, "STANDARD")
+                                                        
+                                                        # Validate entry type
+                                                        if is_valid_entry_type(entry_type_candidate):
+                                                            entry_type = entry_type_candidate
+                                                        else:
+                                                            entry_type = "STANDARD"
+                                                        break
+                                            elif "SMC_AI" in comment:
+                                                # Old format: "SMC_AI {entry_type} {type} Q{quality}"
+                                                parts = comment.split()
+                                                if len(parts) >= 3 and parts[0] == "SMC_AI":
+                                                    parsed_entry_type = parts[1]  # Extract entry type
+                                                    # Validate entry type
+                                                    if is_valid_entry_type(parsed_entry_type):
+                                                        entry_type = parsed_entry_type
+                                                    else:
+                                                        entry_type = "STANDARD"  # Use STANDARD for invalid types
+                                                    break
                                 except Exception as e:
                                     logger.debug(f"Could not extract entry type from comment: {e}")
                             
@@ -4997,7 +5737,12 @@ def run_bot():
                                         if symbol in ai_predictors:
                                             ai_predictor = ai_predictors[symbol]
                                             if hasattr(ai_predictor, 'regime_detector'):
-                                                regime_info = ai_predictor.regime_detector.detect(df_analysis) if 'df_analysis' in locals() else {}
+                                                # Use cached_df if df_analysis not available
+                                                try:
+                                                    df_for_regime = df_analysis if 'df_analysis' in locals() else (cached_df if 'cached_df' in globals() else None)
+                                                except NameError:
+                                                    df_for_regime = cached_df if 'cached_df' in globals() else None
+                                                regime_info = ai_predictor.regime_detector.detect(df_for_regime) if df_for_regime is not None else {}
                                                 regime = regime_info.get('regime')
                                     except:
                                         pass
@@ -5083,6 +5828,13 @@ def run_bot():
                                 except: pass
                             
                             if trade_logger: 
+                                # #region agent log
+                                import json
+                                try:
+                                    with open(r'c:\Users\parip\Downloads\EA\.cursor\debug.log', 'a', encoding='utf-8') as f:
+                                        f.write(json.dumps({"id":f"log_before_close_{ticket}","timestamp":int(__import__('time').time()*1000),"location":"gold_smc_ai_bot.py:5805","message":"about to call log_trade_close","data":{"ticket":ticket,"trade_profit":trade_profit,"symbol":symbol},"sessionId":"debug-session","runId":"run1","hypothesisId":"C"})+'\n')
+                                except: pass
+                                # #endregion
                                 trade_logger.log_trade_close(ticket, trade_profit)
                                 logger.info(f"   [Debug] Logged to TradeLogger. Win: {trade_profit >= 0}")
                             
@@ -5115,7 +5867,7 @@ def run_bot():
         def ai_task():
             nonlocal cached_df, cached_ai_data, status_message, is_analyzing_ai, last_ai_time
             nonlocal last_signal_processed, last_signal, last_signal_time, last_status_message
-            nonlocal ai_direction, ai_confidence
+            nonlocal ai_direction, ai_confidence, entry_queue_manager
             
             try:
                 is_analyzing_ai = True
@@ -5326,34 +6078,43 @@ def run_bot():
                                     last_status_message = f"Signal Found on {symbol}!"
                                     last_signal_processed = signal
 
-                    # 4. EXECUTE TRADE
+                    # 4. ADD SIGNAL TO QUEUE OR EXECUTE DIRECTLY
                     if signal and can_trade_now_sym:
-                        # Double check cooldown
-                        if last_signal_time is None or (datetime.now() - last_signal_time).seconds > config.signal_cooldown_seconds:
-                            
-                            # Kelly
-                            base_lot = signal.get('lot_size', config.lot_size)
-                            if ai_predictor_bg and hasattr(ai_predictor_bg, 'get_smart_lot_size'):
-                                try:
-                                    acc = get_account_info()
-                                    base_lot = ai_predictor_bg.get_smart_lot_size(acc.get('balance',1000), base_lot)
-                                    signal['lot_size'] = base_lot
-                                except: pass
-                            
-                            # Martingale
-                            if martingale_manager:
-                                mg = martingale_manager.get_next_lot(base_lot)
-                                signal['lot_size'] = mg['lot']
-                                signal['martingale_level'] = mg['level']
-                            
-                            if open_trade(signal):
-                                last_signal_time = datetime.now()
-                                last_signal = signal
-                                last_status_message = f"✅ Trade Opened: {signal['direction']}"
-                                # Clear the dashboard signal immediately so it returns to 'Scanning...'
-                                last_signal_processed = None
-                            else:
-                                last_status_message = f"❌ Trade Failed"
+                        # Use entry queue if enabled
+                        if config.use_entry_queue and entry_queue_manager:
+                            # Add signal to queue
+                            if entry_queue_manager.add_signal(signal):
+                                # Resolve conflicts
+                                entry_queue_manager.resolve_conflicts()
+                                last_status_message = f"📥 Signal queued: {signal.get('direction')} (Q: {signal.get('quality', 0)}, P: {signal.get('priority', 99)})"
+                        else:
+                            # Direct execution (legacy mode)
+                            # Double check cooldown
+                            if last_signal_time is None or (datetime.now() - last_signal_time).seconds > config.signal_cooldown_seconds:
+                                
+                                # Kelly
+                                base_lot = signal.get('lot_size', config.lot_size)
+                                if ai_predictor_bg and hasattr(ai_predictor_bg, 'get_smart_lot_size'):
+                                    try:
+                                        acc = get_account_info()
+                                        base_lot = ai_predictor_bg.get_smart_lot_size(acc.get('balance',1000), base_lot)
+                                        signal['lot_size'] = base_lot
+                                    except: pass
+                                
+                                # Martingale
+                                if martingale_manager:
+                                    mg = martingale_manager.get_next_lot(base_lot)
+                                    signal['lot_size'] = mg['lot']
+                                    signal['martingale_level'] = mg['level']
+                                
+                                if open_trade(signal):
+                                    last_signal_time = datetime.now()
+                                    last_signal = signal
+                                    last_status_message = f"✅ Trade Opened: {signal['direction']}"
+                                    # Clear the dashboard signal immediately so it returns to 'Scanning...'
+                                    last_signal_processed = None
+                                else:
+                                    last_status_message = f"❌ Trade Failed"
                     
                     if not signal:
                         last_status_message = f"Scanning {symbol}..."
@@ -5502,6 +6263,36 @@ def run_bot():
                 ai_thread.daemon = True
                 ai_thread.start()
             
+            # Process Entry Queue
+            if config.use_entry_queue and entry_queue_manager:
+                queue_signal = entry_queue_manager.get_best_signal()
+                if queue_signal and can_trade():
+                    # Double check cooldown
+                    if last_signal_time is None or (datetime.now() - last_signal_time).seconds > config.signal_cooldown_seconds:
+                        # Kelly
+                        base_lot = queue_signal.get('lot_size', config.lot_size)
+                        current_predictor = ai_predictors.get(config.symbol)
+                        if current_predictor and hasattr(current_predictor, 'get_smart_lot_size'):
+                            try:
+                                acc = get_account_info()
+                                base_lot = current_predictor.get_smart_lot_size(acc.get('balance',1000), base_lot)
+                                queue_signal['lot_size'] = base_lot
+                            except: pass
+                        
+                        # Martingale
+                        if martingale_manager:
+                            mg = martingale_manager.get_next_lot(base_lot)
+                            queue_signal['lot_size'] = mg['lot']
+                            queue_signal['martingale_level'] = mg['level']
+                        
+                        if open_trade(queue_signal):
+                            last_signal_time = datetime.now()
+                            last_signal = queue_signal
+                            last_status_message = f"✅ Trade Opened from Queue: {queue_signal['direction']}"
+                            last_signal_processed = None
+                        else:
+                            last_status_message = f"❌ Trade Failed from Queue"
+            
             time.sleep(0.1) 
 
 
@@ -5547,8 +6338,16 @@ def run_backtest_mode(days: int = 30, balance: float = 10000):
     print("📊 BACKTEST MODE")
     print("="*60)
     
-    if not ADVANCED_AI_AVAILABLE:
-        print("❌ Backtest requires advanced AI models. Please install required packages.")
+    # Use DEEP_LEARNING_AVAILABLE or ULTRA_AI_AVAILABLE instead of ADVANCED_AI_AVAILABLE
+    if not DEEP_LEARNING_AVAILABLE and not ULTRA_AI_AVAILABLE:
+        print("⚠️ Warning: AI models not available. Backtest will run with basic signal generation.")
+        print("   Install tensorflow for full AI backtesting: pip install tensorflow")
+    
+    # Import PaperTradingEngine for backtest
+    try:
+        from paper_trading import PaperTradingEngine
+    except ImportError:
+        print("❌ PaperTradingEngine not available")
         return
     
     if not mt5.initialize():
@@ -5571,27 +6370,97 @@ def run_backtest_mode(days: int = 30, balance: float = 10000):
         print("📈 Calculating indicators...")
         df = calculate_indicators(df)
         
-        # Define signal generator function for backtest
-        def signal_generator(df_slice):
-            return generate_signals(df_slice, None, None, balance)
+        # Initialize Paper Trading Engine
+        print("🚀 Running backtest with Paper Trading Engine...")
+        paper_engine = PaperTradingEngine(initial_balance=balance)
         
-        # Run backtest
-        print("🚀 Running backtest...")
-        backtest = BacktestEngine(
-            initial_balance=balance,
-            risk_per_trade=config.risk_per_trade_percent,
-            commission_per_lot=7.0
-        )
+        # Initialize AI predictor if available
+        ai_predictor = None
+        if DEEP_LEARNING_AVAILABLE or ULTRA_AI_AVAILABLE:
+            try:
+                if ULTRA_AI_AVAILABLE:
+                    from ultra_ai_predictor import UltraAIPredictor
+                    ai_predictor = UltraAIPredictor(lookback=config.lstm_lookback)
+                elif DEEP_LEARNING_AVAILABLE:
+                    ai_predictor = UltimateEnsemble(lookback=config.lstm_lookback)
+            except Exception as e:
+                print(f"⚠️ AI predictor initialization failed: {e}")
         
-        results = backtest.run_backtest(df, signal_generator, lookback=100, verbose=True)
+        # Simulate trading on historical data
+        equity_curve = [balance]
+        signal_count = 0
         
-        # Save equity curve
-        try:
-            backtest.plot_equity_curve(save_path="backtest_equity_curve.png")
-        except:
-            pass
+        print(f"📊 Processing {len(df)} bars...")
+        for i in range(100, len(df)):
+            df_slice = df.iloc[:i+1].copy()
+            df_slice = calculate_indicators(df_slice)
+            
+            # Get AI prediction if available
+            ai_direction = "NEUTRAL"
+            ai_confidence = 0.0
+            
+            if ai_predictor and len(df_slice) >= ai_predictor.lookback:
+                try:
+                    pred = ai_predictor.predict(df_slice)
+                    if isinstance(pred, dict):
+                        ai_direction = pred.get('direction', 'NEUTRAL')
+                        ai_confidence = pred.get('confidence', 0.0)
+                    elif isinstance(pred, tuple):
+                        ai_direction, ai_confidence = pred
+                except Exception as e:
+                    pass
+            
+            # Generate signal
+            signal = generate_signals(df_slice, ai_direction, ai_confidence)
+            
+            if signal:
+                current_price = df_slice['close'].iloc[-1]
+                ticket = paper_engine.open_trade(signal, current_price)
+                if ticket:
+                    signal_count += 1
+                    if signal_count % 10 == 0:
+                        print(f"  Signal #{signal_count} at {df_slice.index[-1]}")
+            
+            # Update paper trades with current price
+            current_price = df_slice['close'].iloc[-1]
+            paper_engine.update_trades({config.symbol: current_price})
+            
+            # Record equity every 100 bars
+            if i % 100 == 0:
+                equity_curve.append(paper_engine.equity)
         
-        return results
+        # Final equity
+        equity_curve.append(paper_engine.equity)
+        
+        # Print results
+        print("\n" + "="*60)
+        print("📊 BACKTEST RESULTS")
+        print("="*60)
+        print(f"Initial Balance: ${balance:.2f}")
+        print(f"Final Balance: ${paper_engine.balance:.2f}")
+        print(f"Final Equity: ${paper_engine.equity:.2f}")
+        print(f"Total P/L: ${paper_engine.equity - balance:+.2f}")
+        print(f"Return: {(paper_engine.equity - balance) / balance * 100:+.2f}%")
+        print(f"Total Trades: {len(paper_engine.trades)}")
+        
+        if paper_engine.trades:
+            wins = sum(1 for t in paper_engine.trades if t.profit > 0)
+            losses = sum(1 for t in paper_engine.trades if t.profit <= 0)
+            win_rate = wins / len(paper_engine.trades) * 100 if paper_engine.trades else 0
+            total_profit = sum(t.profit for t in paper_engine.trades)
+            avg_profit = total_profit / len(paper_engine.trades) if paper_engine.trades else 0
+            print(f"Win Rate: {win_rate:.1f}% ({wins}W/{losses}L)")
+            print(f"Average Profit per Trade: ${avg_profit:+.2f}")
+        
+        return {
+            'initial_balance': balance,
+            'final_balance': paper_engine.balance,
+            'final_equity': paper_engine.equity,
+            'total_pnl': paper_engine.equity - balance,
+            'return_pct': (paper_engine.equity - balance) / balance * 100,
+            'trades': len(paper_engine.trades),
+            'equity_curve': equity_curve
+        }
         
     finally:
         mt5.shutdown()

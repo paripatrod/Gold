@@ -1,5 +1,5 @@
-Trades: 23
-Wins: 17 | Losses: 0 | WinRate: 100.0%
-PnL: 8.17
+Trades: 19
+Wins: 1 | Losses: 0 | WinRate: 100.0%
+PnL: -0.27
 AI Accuracy: 0.0%
 Consecutive Losses: 0

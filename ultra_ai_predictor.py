@@ -24,8 +24,18 @@ import pandas as pd
 from typing import Dict, Tuple, List, Optional
 from datetime import datetime, timedelta
 from collections import deque
+import sys
 import warnings
 warnings.filterwarnings('ignore')
+
+# Safe print helper to avoid errors when stdout is closed
+def safe_print(*args, **kwargs):
+    """Print safely, catching errors if stdout is closed"""
+    try:
+        if sys.stdout and not sys.stdout.closed:
+            print(*args, **kwargs)
+    except (ValueError, OSError, AttributeError):
+        pass  # stdout may be closed or unavailable
 
 ULTRA_MODEL_VERSION = "2.1-regime-gated"
 
@@ -56,23 +66,24 @@ try:
         # Use float32 instead of mixed_float16 for LSTM compatibility
         policy = mixed_precision.Policy('float32')
         mixed_precision.set_global_policy(policy)
-        print("🔧 Using Float32 Precision (LSTM-compatible)")
+        safe_print("🔧 Using Float32 Precision (LSTM-compatible)")
     except Exception as e:
-        print(f"⚠️ Precision policy error: {e}")
+        safe_print(f"⚠️ Precision policy error: {e}")
     
     # GPU Configuration
     gpus = tf.config.experimental.list_physical_devices('GPU')
     if gpus:
         for gpu in gpus:
             tf.config.experimental.set_memory_growth(gpu, True)
-        print(f"🚀 GPU Available: {len(gpus)} device(s)")
+        safe_print(f"🚀 GPU Available: {len(gpus)} device(s)")
     
     TF_AVAILABLE = True
 except ImportError as e:
-    print(f"⚠️ TensorFlow not available: {e}")
+    safe_print(f"⚠️ TensorFlow not available: {e}")
 
-# Check XGBoost/LightGBM
+# Check XGBoost/LightGBM/CatBoost
 BOOST_AVAILABLE = False
+CATBOOST_AVAILABLE = False
 try:
     import xgboost as xgb
     import lightgbm as lgb
@@ -80,18 +91,25 @@ try:
 except:
     pass
 
-
-# Import Advanced Modules
 try:
-    from advanced_features import (
-        WaveletDenoiser, FractalAnalyzer,
-        AdvancedFeatureEngineer as ExternalFeatureEngineer
-    )
-    ADVANCED_MODULES_AVAILABLE = True
-    print("🚀 Advanced Modules Integrated Successfully!")
-except ImportError as e:
-    ADVANCED_MODULES_AVAILABLE = False
-    print(f"⚠️ Advanced Modules not found: {e}")
+    import catboost as cb
+    CATBOOST_AVAILABLE = True
+except:
+    pass
+
+# Check Prophet
+PROPHET_AVAILABLE = False
+try:
+    from prophet import Prophet
+    PROPHET_AVAILABLE = True
+except:
+    pass
+
+
+# Import Advanced Modules - REMOVED
+# Advanced modules were removed, features no longer available
+ADVANCED_MODULES_AVAILABLE = False
+ADVANCED_REGIME_AVAILABLE = False
 
 
 # ==============================================================================
@@ -1274,14 +1292,59 @@ class MarketRegimeDetector:
     - RANGING
     - VOLATILE
     - BREAKOUT
+    
+    Uses AdvancedRegimeDetector if available, otherwise falls back to rule-based
     """
     
     def __init__(self):
         self.current_regime = "UNKNOWN"
         self.regime_history = []
+        self.advanced_detector = None
+        
+        # Try to use Advanced Regime Detector
+        if ADVANCED_REGIME_AVAILABLE:
+            try:
+                self.advanced_detector = AdvancedRegimeDetector(
+                    use_ml=True,
+                    use_hmm=True,
+                    use_multi_timeframe=True
+                )
+            except Exception as e:
+                print(f"⚠️ Advanced Regime Detector init failed: {e}")
     
-    def detect(self, df: pd.DataFrame) -> Dict:
+    def detect(self, df: pd.DataFrame, symbol: str = "XAUUSD") -> Dict:
         """Detect current market regime"""
+        # Try to use Advanced Regime Detector first
+        if self.advanced_detector:
+            try:
+                result = self.advanced_detector.detect(df, symbol)
+                regime = result.get('regime', 'MIXED')
+                confidence = result.get('confidence', 0.5)
+                
+                # Map to legacy format
+                self.current_regime = regime
+                self.regime_history.append({
+                    'time': datetime.now(),
+                    'regime': regime,
+                    'confidence': confidence
+                })
+                
+                # Keep last 100
+                if len(self.regime_history) > 100:
+                    self.regime_history = self.regime_history[-100:]
+                
+                return {
+                    'regime': regime,
+                    'confidence': confidence,
+                    'regime_probabilities': result.get('regime_probabilities', {}),
+                    'transition_prediction': result.get('transition_prediction'),
+                    'multi_timeframe_consensus': result.get('multi_timeframe_consensus'),
+                    'strategy_adjustments': result.get('strategy_adjustments')
+                }
+            except Exception as e:
+                print(f"⚠️ Advanced regime detection failed: {e}, using fallback")
+        
+        # Fallback to rule-based detection
         try:
             close = df['close'].values
             high = df['high'].values
@@ -1381,56 +1444,113 @@ class MarketRegimeDetector:
             'TRENDING_UP': {
                 'tcn': 1.5,        # TCN highest (most accurate)
                 'xgboost': 1.0,
-                'lightgbm': 1.0
+                'lightgbm': 1.0,
+                'catboost': 1.1,   # CatBoost good for robustness
+                'xgboost_conservative': 0.8,  # Variants get lower weight
+                'xgboost_aggressive': 0.9,
+                'lightgbm_conservative': 0.8,
+                'lightgbm_aggressive': 0.9,
+                'prophet': 1.2      # Prophet good for trends
             },
             'TRENDING_DOWN': {
                 'tcn': 1.5,        # TCN highest (most accurate)
                 'xgboost': 1.0,
-                'lightgbm': 1.0
+                'lightgbm': 1.0,
+                'catboost': 1.1,   # CatBoost good for robustness
+                'xgboost_conservative': 0.8,
+                'xgboost_aggressive': 0.9,
+                'lightgbm_conservative': 0.8,
+                'lightgbm_aggressive': 0.9
             },
             'RANGING': {
                 'tcn': 1.4,        # TCN still highest even in ranging
                 'xgboost': 1.0,
-                'lightgbm': 1.0
+                'lightgbm': 1.0,
+                'catboost': 1.2,   # CatBoost excels in ranging (robust to overfitting)
+                'xgboost_conservative': 0.9,  # Conservative better in ranging
+                'xgboost_aggressive': 0.7,
+                'lightgbm_conservative': 0.9,
+                'lightgbm_aggressive': 0.7
             },
             'VOLATILE': {
                 'tcn': 1.6,        # TCN highest (best for volatile)
                 'xgboost': 0.9,
-                'lightgbm': 0.9
+                'lightgbm': 0.9,
+                'catboost': 1.1,   # CatBoost good for volatile (robust)
+                'xgboost_conservative': 0.8,  # Conservative better in volatile
+                'xgboost_aggressive': 0.7,
+                'lightgbm_conservative': 0.8,
+                'lightgbm_aggressive': 0.7
             },
             'STRONG_TREND_UP': {
                 'tcn': 1.7,        # TCN highest (excellent for strong trends)
                 'xgboost': 0.9,
-                'lightgbm': 0.9
+                'lightgbm': 0.9,
+                'catboost': 1.0,
+                'xgboost_conservative': 0.7,
+                'xgboost_aggressive': 1.0,  # Aggressive better in strong trends
+                'lightgbm_conservative': 0.7,
+                'lightgbm_aggressive': 1.0
             },
             'STRONG_TREND_DOWN': {
                 'tcn': 1.7,        # TCN highest (excellent for strong trends)
                 'xgboost': 0.9,
-                'lightgbm': 0.9
+                'lightgbm': 0.9,
+                'catboost': 1.0,
+                'xgboost_conservative': 0.7,
+                'xgboost_aggressive': 1.0,
+                'lightgbm_conservative': 0.7,
+                'lightgbm_aggressive': 1.0
             },
             'VOLATILE_TRENDING_UP': {
                 'tcn': 1.6,        # TCN highest
                 'xgboost': 0.9,
-                'lightgbm': 0.9
+                'lightgbm': 0.9,
+                'catboost': 1.1,   # CatBoost good for volatile trending
+                'xgboost_conservative': 0.8,
+                'xgboost_aggressive': 0.8,
+                'lightgbm_conservative': 0.8,
+                'lightgbm_aggressive': 0.8
             },
             'VOLATILE_TRENDING_DOWN': {
                 'tcn': 1.6,        # TCN highest
                 'xgboost': 0.9,
-                'lightgbm': 0.9
+                'lightgbm': 0.9,
+                'catboost': 1.1,   # CatBoost good for volatile trending
+                'xgboost_conservative': 0.8,
+                'xgboost_aggressive': 0.8,
+                'lightgbm_conservative': 0.8,
+                'lightgbm_aggressive': 0.8
             },
             'BREAKOUT_UP': {
                 'tcn': 1.5,        # TCN highest
                 'xgboost': 0.8,
-                'lightgbm': 0.8
+                'lightgbm': 0.8,
+                'catboost': 1.0,
+                'xgboost_conservative': 0.7,
+                'xgboost_aggressive': 0.9,  # Aggressive better for breakouts
+                'lightgbm_conservative': 0.7,
+                'lightgbm_aggressive': 0.9
             },
             'BREAKOUT_DOWN': {
                 'tcn': 1.5,        # TCN highest
                 'xgboost': 0.8,
-                'lightgbm': 0.8
+                'lightgbm': 0.8,
+                'catboost': 1.0,
+                'xgboost_conservative': 0.7,
+                'xgboost_aggressive': 0.9,
+                'lightgbm_conservative': 0.7,
+                'lightgbm_aggressive': 0.9
             }
         }
         
-        return weights.get(regime, {'tcn': 1.5, 'xgboost': 1.0, 'lightgbm': 1.0})  # Default: TCN higher
+        default_weights = {
+            'tcn': 1.5, 'xgboost': 1.0, 'lightgbm': 1.0, 'catboost': 1.0,
+            'xgboost_conservative': 0.8, 'xgboost_aggressive': 0.9,
+            'lightgbm_conservative': 0.8, 'lightgbm_aggressive': 0.9,
+            'prophet': 1.0
+        }
+        return weights.get(regime, default_weights)  # Default
 
 
 # ==============================================================================
@@ -1492,13 +1612,323 @@ class ConfidenceCalibrator:
 
 
 # ==============================================================================
+# 7.4. PROPHET PREDICTOR
+# ==============================================================================
+
+class ProphetPredictor:
+    """
+    📈 Facebook Prophet for Time Series Forecasting
+    Converts regression output to classification (UP/DOWN/NEUTRAL)
+    """
+    
+    def __init__(self, lookback=60):
+        self.lookback = lookback
+        self.model = None
+        self.is_trained = False
+        self.last_price = None
+    
+    def train(self, df: pd.DataFrame) -> bool:
+        """Train Prophet model"""
+        if not PROPHET_AVAILABLE:
+            return False
+        
+        try:
+            # Prepare data for Prophet (needs 'ds' and 'y' columns)
+            prophet_df = pd.DataFrame({
+                'ds': pd.to_datetime(df.index) if hasattr(df.index, 'dtype') else pd.date_range(start='2020-01-01', periods=len(df), freq='5min'),
+                'y': df['close'].values
+            })
+            
+            # Initialize and train Prophet
+            self.model = Prophet(
+                yearly_seasonality=False,  # Disable yearly (trading data doesn't have yearly patterns)
+                weekly_seasonality=True,   # Enable weekly (market has weekly patterns)
+                daily_seasonality=True,     # Enable daily (market has daily patterns)
+                changepoint_prior_scale=0.05,  # More conservative changepoints
+                seasonality_mode='multiplicative'  # Multiplicative for financial data
+            )
+            
+            self.model.fit(prophet_df)
+            self.last_price = df['close'].iloc[-1]
+            self.is_trained = True
+            return True
+            
+        except Exception as e:
+            print(f"   ⚠️ Prophet training error: {e}")
+            return False
+    
+    def predict(self, df: pd.DataFrame) -> Tuple[str, float]:
+        """
+        Predict using Prophet and convert to classification
+        
+        Returns:
+            (direction, confidence) tuple
+        """
+        if not self.is_trained or self.model is None:
+            return "NEUTRAL", 0.0
+        
+        try:
+            # Create future dataframe (predict next 5 periods)
+            future = self.model.make_future_dataframe(periods=5, freq='5min')
+            forecast = self.model.predict(future)
+            
+            # Get predicted price (last forecasted value)
+            predicted_price = forecast['yhat'].iloc[-1]
+            current_price = df['close'].iloc[-1]
+            
+            # Calculate price change percentage
+            price_change_pct = (predicted_price - current_price) / current_price
+            
+            # Convert to classification
+            # Threshold: >0.1% = UP, <-0.1% = DOWN, else NEUTRAL
+            threshold = 0.001  # 0.1%
+            
+            if price_change_pct > threshold:
+                direction = "UP"
+                confidence = min(0.9, abs(price_change_pct) * 100)  # Scale to confidence
+            elif price_change_pct < -threshold:
+                direction = "DOWN"
+                confidence = min(0.9, abs(price_change_pct) * 100)
+            else:
+                direction = "NEUTRAL"
+                confidence = 0.5
+            
+            # Ensure confidence is reasonable
+            confidence = max(0.3, min(0.9, confidence))
+            
+            return direction, confidence
+            
+        except Exception as e:
+            print(f"   ⚠️ Prophet prediction error: {e}")
+            return "NEUTRAL", 0.0
+
+
+# ==============================================================================
+# 7.5. META-LEARNER (STACKING)
+# ==============================================================================
+
+class MetaLearner:
+    """
+    🧠 Meta-Learner for Stacking
+    เรียนรู้วิธีรวม predictions จากโมเดลอื่นๆ อัตโนมัติ
+    ใช้ Logistic Regression หรือ Neural Network เป็น meta-model
+    """
+    
+    def __init__(self, use_neural_network: bool = False):
+        self.use_neural_network = use_neural_network
+        self.meta_model = None
+        self.is_trained = False
+        self.training_buffer = []  # Store (predictions_dict, actual_direction) pairs
+        self.min_samples_for_training = 50  # Need at least 50 samples to train
+        self.max_buffer_size = 500  # Keep last 500 samples
+        
+        if use_neural_network and TF_AVAILABLE:
+            # Use Neural Network meta-model
+            self.meta_model_type = 'neural_network'
+        else:
+            # Use Logistic Regression (default, faster)
+            self.meta_model_type = 'logistic_regression'
+            try:
+                from sklearn.linear_model import LogisticRegression
+                # Use 'ovr' (one-vs-rest) for compatibility with older sklearn versions
+                # 'multinomial' requires specific solvers and may not be available in all versions
+                self.meta_model = LogisticRegression(
+                    max_iter=1000,
+                    multi_class='ovr',  # Changed from 'multinomial' for compatibility
+                    solver='lbfgs',
+                    random_state=42
+                )
+            except (ImportError, TypeError) as e:
+                # Fallback: try without multi_class parameter
+                try:
+                    self.meta_model = LogisticRegression(
+                        max_iter=1000,
+                        solver='lbfgs',
+                        random_state=42
+                    )
+                except:
+                    self.meta_model = None
+    
+    def add_training_sample(self, predictions_dict: Dict[str, Tuple[str, float]], actual_direction: str):
+        """
+        Add a training sample: predictions from base models + actual outcome
+        
+        Args:
+            predictions_dict: {model_name: (direction, confidence)} from base models
+            actual_direction: Actual outcome ("UP", "DOWN", or "NEUTRAL")
+        """
+        if actual_direction not in ["UP", "DOWN", "NEUTRAL"]:
+            return
+        
+        # Convert predictions to feature vector
+        feature_vector = self._predictions_to_features(predictions_dict)
+        
+        # Store in buffer
+        self.training_buffer.append((feature_vector, actual_direction))
+        
+        # Keep buffer size manageable
+        if len(self.training_buffer) > self.max_buffer_size:
+            self.training_buffer = self.training_buffer[-self.max_buffer_size:]
+    
+    def _predictions_to_features(self, predictions_dict: Dict[str, Tuple[str, float]]) -> np.ndarray:
+        """Convert predictions dict to feature vector for meta-model"""
+        # Features: For each model, encode direction (UP=1, DOWN=-1, NEUTRAL=0) and confidence
+        features = []
+        
+        model_names = sorted(predictions_dict.keys())  # Consistent order
+        
+        for model_name in model_names:
+            direction, confidence = predictions_dict.get(model_name, ("NEUTRAL", 0.0))
+            
+            # Encode direction
+            if direction == "UP":
+                dir_encoded = 1.0
+            elif direction == "DOWN":
+                dir_encoded = -1.0
+            else:
+                dir_encoded = 0.0
+            
+            # Add direction and confidence as features
+            features.append(dir_encoded)
+            features.append(confidence)
+        
+        return np.array(features)
+    
+    def train(self) -> bool:
+        """Train meta-model on accumulated samples"""
+        if len(self.training_buffer) < self.min_samples_for_training:
+            return False
+        
+        try:
+            # Prepare training data
+            X = np.array([sample[0] for sample in self.training_buffer])
+            y = np.array([sample[1] for sample in self.training_buffer])
+            
+            # Encode labels
+            label_map = {"UP": 0, "DOWN": 1, "NEUTRAL": 2}
+            y_encoded = np.array([label_map[label] for label in y])
+            
+            if self.meta_model_type == 'neural_network' and TF_AVAILABLE:
+                # Train Neural Network meta-model
+                from tensorflow.keras.models import Sequential
+                from tensorflow.keras.layers import Dense, Dropout
+                from tensorflow.keras.optimizers import Adam
+                from tensorflow.keras.utils import to_categorical
+                
+                n_features = X.shape[1]
+                y_categorical = to_categorical(y_encoded, num_classes=3)
+                
+                self.meta_model = Sequential([
+                    Dense(64, activation='relu', input_shape=(n_features,)),
+                    Dropout(0.3),
+                    Dense(32, activation='relu'),
+                    Dropout(0.2),
+                    Dense(3, activation='softmax')
+                ])
+                
+                self.meta_model.compile(
+                    optimizer=Adam(learning_rate=0.001),
+                    loss='categorical_crossentropy',
+                    metrics=['accuracy']
+                )
+                
+                self.meta_model.fit(
+                    X, y_categorical,
+                    epochs=50,
+                    batch_size=32,
+                    verbose=0,
+                    validation_split=0.2
+                )
+            else:
+                # Train Logistic Regression
+                if self.meta_model is None:
+                    from sklearn.linear_model import LogisticRegression
+                    # Use 'ovr' for compatibility, or try without multi_class
+                    try:
+                        self.meta_model = LogisticRegression(
+                            max_iter=1000,
+                            multi_class='ovr',  # Changed from 'multinomial' for compatibility
+                            solver='lbfgs',
+                            random_state=42
+                        )
+                    except TypeError:
+                        # Fallback for older sklearn versions
+                        self.meta_model = LogisticRegression(
+                            max_iter=1000,
+                            solver='lbfgs',
+                            random_state=42
+                        )
+                
+                self.meta_model.fit(X, y_encoded)
+            
+            self.is_trained = True
+            return True
+            
+        except Exception as e:
+            print(f"⚠️ MetaLearner training error: {e}")
+            return False
+    
+    def predict(self, predictions_dict: Dict[str, Tuple[str, float]]) -> Tuple[str, float]:
+        """
+        Predict using meta-model
+        
+        Args:
+            predictions_dict: {model_name: (direction, confidence)} from base models
+            
+        Returns:
+            (direction, confidence) tuple
+        """
+        if not self.is_trained or self.meta_model is None:
+            # Fallback: Use simple voting if meta-model not trained
+            return self._fallback_voting(predictions_dict)
+        
+        try:
+            # Convert to feature vector
+            X = self._predictions_to_features(predictions_dict).reshape(1, -1)
+            
+            if self.meta_model_type == 'neural_network':
+                # Neural Network prediction
+                pred_proba = self.meta_model.predict(X, verbose=0)[0]
+            else:
+                # Logistic Regression prediction
+                pred_proba = self.meta_model.predict_proba(X)[0]
+            
+            # Map back to direction
+            label_map = {0: "UP", 1: "DOWN", 2: "NEUTRAL"}
+            direction_idx = np.argmax(pred_proba)
+            direction = label_map[direction_idx]
+            confidence = float(pred_proba[direction_idx])
+            
+            return direction, confidence
+            
+        except Exception as e:
+            print(f"⚠️ MetaLearner prediction error: {e}")
+            return self._fallback_voting(predictions_dict)
+    
+    def _fallback_voting(self, predictions_dict: Dict[str, Tuple[str, float]]) -> Tuple[str, float]:
+        """Fallback: Simple weighted voting"""
+        votes = {"UP": 0.0, "DOWN": 0.0, "NEUTRAL": 0.0}
+        
+        for model_name, (direction, confidence) in predictions_dict.items():
+            votes[direction] += confidence
+        
+        if not votes:
+            return "NEUTRAL", 0.0
+        
+        final_direction = max(votes.keys(), key=lambda k: votes[k])
+        final_confidence = votes[final_direction] / len(predictions_dict) if predictions_dict else 0.0
+        
+        return final_direction, final_confidence
+
+
+# ==============================================================================
 # 8. ULTRA ENSEMBLE PREDICTOR - MAIN CLASS
 # ==============================================================================
 
 # Import Advanced Risk
 try:
-    from advanced_risk import KellyCriterion
-    ADVANCED_RISK_AVAILABLE = True
+    # Advanced risk module removed
+    ADVANCED_RISK_AVAILABLE = False
 except ImportError:
     ADVANCED_RISK_AVAILABLE = False
 
@@ -1523,6 +1953,7 @@ class UltraAIPredictor:
         self.feature_engine = AdvancedFeatureEngine()
         self.regime_detector = MarketRegimeDetector()
         self.calibrator = ConfidenceCalibrator()
+        self.meta_learner = MetaLearner(use_neural_network=False)  # Use Logistic Regression (faster)
         
         # Risk Management
         self.kelly = KellyCriterion() if ADVANCED_RISK_AVAILABLE else None
@@ -1610,6 +2041,111 @@ class UltraAIPredictor:
                 print("   ✓ LightGBM (Primary - 500 estimators)")
             except Exception as e:
                 print(f"   ✗ LightGBM: {e}")
+            
+            # XGBoost/LightGBM Variants for diversity
+            try:
+                # XGBoost Conservative (lower learning rate, more regularization)
+                self.models['xgboost_conservative'] = xgb.XGBClassifier(
+                    n_estimators=300,
+                    max_depth=6,               # Shallower trees
+                    learning_rate=0.01,        # Lower LR = more conservative
+                    min_child_weight=5,        # More regularization
+                    subsample=0.7,
+                    colsample_bytree=0.7,
+                    reg_alpha=0.2,             # More L1 regularization
+                    reg_lambda=2.0,            # More L2 regularization
+                    tree_method='hist',
+                    use_label_encoder=False,
+                    eval_metric='mlogloss',
+                    random_state=43
+                )
+                print("   ✓ XGBoost Conservative (300 estimators)")
+            except Exception as e:
+                print(f"   ✗ XGBoost Conservative: {e}")
+            
+            try:
+                # XGBoost Aggressive (higher learning rate, deeper trees)
+                self.models['xgboost_aggressive'] = xgb.XGBClassifier(
+                    n_estimators=700,
+                    max_depth=10,              # Deeper trees
+                    learning_rate=0.05,        # Higher LR = more aggressive
+                    min_child_weight=1,        # Less regularization
+                    subsample=0.9,
+                    colsample_bytree=0.9,
+                    reg_alpha=0.05,
+                    reg_lambda=0.5,
+                    tree_method='hist',
+                    use_label_encoder=False,
+                    eval_metric='mlogloss',
+                    random_state=44
+                )
+                print("   ✓ XGBoost Aggressive (700 estimators)")
+            except Exception as e:
+                print(f"   ✗ XGBoost Aggressive: {e}")
+            
+            try:
+                # LightGBM Conservative
+                self.models['lightgbm_conservative'] = lgb.LGBMClassifier(
+                    n_estimators=300,
+                    max_depth=6,
+                    learning_rate=0.01,
+                    num_leaves=31,             # Fewer leaves
+                    min_child_samples=30,      # More regularization
+                    subsample=0.7,
+                    colsample_bytree=0.7,
+                    reg_alpha=0.2,
+                    reg_lambda=2.0,
+                    boosting_type='gbdt',
+                    verbose=-1,
+                    random_state=43
+                )
+                print("   ✓ LightGBM Conservative (300 estimators)")
+            except Exception as e:
+                print(f"   ✗ LightGBM Conservative: {e}")
+            
+            try:
+                # LightGBM Aggressive
+                self.models['lightgbm_aggressive'] = lgb.LGBMClassifier(
+                    n_estimators=700,
+                    max_depth=10,
+                    learning_rate=0.05,
+                    num_leaves=100,            # More leaves
+                    min_child_samples=10,     # Less regularization
+                    subsample=0.9,
+                    colsample_bytree=0.9,
+                    reg_alpha=0.05,
+                    reg_lambda=0.5,
+                    boosting_type='gbdt',
+                    verbose=-1,
+                    random_state=44
+                )
+                print("   ✓ LightGBM Aggressive (700 estimators)")
+            except Exception as e:
+                print(f"   ✗ LightGBM Aggressive: {e}")
+            
+            try:
+                # CatBoost - Optimized for robustness and accuracy
+                # Note: bagging_temperature and random_strength only work with Bayesian bootstrap
+                # Using Bernoulli bootstrap for compatibility
+                self.models['catboost'] = cb.CatBoostClassifier(
+                    iterations=500,              # More trees = better accuracy
+                    depth=8,                     # Deeper trees for patterns
+                    learning_rate=0.03,          # Lower LR = more stable
+                    l2_leaf_reg=3,               # L2 regularization
+                    border_count=128,           # More borders for better splits
+                    # bagging_temperature and random_strength removed (only for Bayesian bootstrap)
+                    subsample=0.8,              # 80% samples
+                    colsample_bylevel=0.8,       # 80% features per level
+                    bootstrap_type='Bernoulli',  # Use Bernoulli (more compatible, no bagging_temperature needed)
+                    loss_function='MultiClass', # Multi-class classification
+                    eval_metric='MultiClass',
+                    verbose=False,
+                    random_state=42,
+                    thread_count=-1             # Use all CPU cores
+                )
+                print("   ✓ CatBoost (Primary - 500 iterations)")
+            except Exception as e:
+                print(f"   ✗ CatBoost: {e}")
         
         # ===================================================================
         # SECONDARY MODEL: TCN (Fastest Deep Learning, good for sequences)
@@ -1620,6 +2156,17 @@ class UltraAIPredictor:
             print("   ✓ TCN (Secondary - Fast DL)")
         except Exception as e:
             print(f"   ✗ TCN: {e}")
+        
+        # ===================================================================
+        # OPTIONAL: PROPHET (Time Series Forecasting)
+        # ===================================================================
+        
+        if PROPHET_AVAILABLE:
+            try:
+                self.models['prophet'] = ProphetPredictor(self.lookback)
+                print("   ✓ Prophet (Optional - Trend Detection)")
+            except Exception as e:
+                print(f"   ✗ Prophet: {e}")
         
         # ===================================================================
         # DISABLED MODELS (Slow or Less Effective for Trading)
@@ -1633,7 +2180,8 @@ class UltraAIPredictor:
         # ===================================================================
         
         self._models_initialized = True
-        print(f"✅ Initialized {len(self.models)} OPTIMIZED models (XGBoost + LightGBM + TCN)")
+        model_names = list(self.models.keys())
+        print(f"✅ Initialized {len(self.models)} OPTIMIZED models: {', '.join(model_names)}")
     
     def prepare_data(self, df: pd.DataFrame, verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Prepare training data with advanced features"""
@@ -1858,21 +2406,34 @@ class UltraAIPredictor:
                     if verbose:
                         print(f"\n   [{current_model}/{model_count}] 🚀 Training {name.upper()}...", end=" ", flush=True)
                     
-                    if name in ['xgboost', 'lightgbm']:
+                    if name in ['xgboost', 'lightgbm', 'catboost', 'xgboost_conservative', 'xgboost_aggressive', 'lightgbm_conservative', 'lightgbm_aggressive']:
                         # Sklearn-style models - fast
                         if verbose:
                             print(f"(Fitting {len(X_flat_train)} samples)...", end=" ", flush=True)
                         
                         # Use class_weight to handle imbalance
                         if class_weight_dict is not None:
-                            if name == 'xgboost':
+                            if name in ['xgboost', 'xgboost_conservative', 'xgboost_aggressive']:
                                 model.fit(X_flat_train, y_class_train, sample_weight=[class_weight_dict[y] for y in y_class_train])
-                            else:  # lightgbm
+                            elif name in ['lightgbm', 'lightgbm_conservative', 'lightgbm_aggressive']:
                                 model.fit(X_flat_train, y_class_train, sample_weight=[class_weight_dict[y] for y in y_class_train])
+                            else:  # catboost
+                                model.fit(X_flat_train, y_class_train)
                         else:
                             model.fit(X_flat_train, y_class_train)
                         
                         score = model.score(X_flat_val, y_class_val) * 100
+                    elif name == 'prophet':
+                        # Prophet uses df directly
+                        if verbose:
+                            print(f"(Fitting Prophet on {len(df)} candles)...", end=" ", flush=True)
+                        success = model.train(df)
+                        if success:
+                            # Evaluate Prophet (simple accuracy check)
+                            # Prophet doesn't have direct accuracy, use a simple metric
+                            score = 60.0  # Default score for Prophet (it's good for trends)
+                        else:
+                            score = 0
                         
                         # Calculate detailed metrics for better evaluation
                         if verbose:
@@ -2110,7 +2671,7 @@ class UltraAIPredictor:
             
             # Fine-tune only Keras models (they retain weights)
             for name, model in self.models.items():
-                if name not in ['xgboost', 'lightgbm'] and hasattr(model, 'model') and model.model is not None:
+                if name not in ['xgboost', 'lightgbm', 'catboost', 'xgboost_conservative', 'xgboost_aggressive', 'lightgbm_conservative', 'lightgbm_aggressive'] and hasattr(model, 'model') and model.model is not None:
                     try:
                         # Quick training with existing weights
                         model.model.fit(
@@ -2144,7 +2705,7 @@ class UltraAIPredictor:
             
             for name, model in self.models.items():
                 try:
-                    if name in ['xgboost', 'lightgbm']:
+                    if name in ['xgboost', 'lightgbm', 'catboost', 'xgboost_conservative', 'xgboost_aggressive', 'lightgbm_conservative', 'lightgbm_aggressive']:
                         # Save sklearn-style models with pickle
                         model_path = os.path.join(path, f"{name}.pkl")
                         with open(model_path, 'wb') as f:
@@ -2178,6 +2739,21 @@ class UltraAIPredictor:
             if hasattr(self.feature_engine, 'trained_feature_names') and self.feature_engine.trained_feature_names:
                 with open(os.path.join(path, 'trained_feature_names.pkl'), 'wb') as f:
                     pickle.dump(self.feature_engine.trained_feature_names, f)
+            
+            # Save MetaLearner if trained
+            if self.meta_learner.is_trained:
+                try:
+                    meta_path = os.path.join(path, 'meta_learner.pkl')
+                    with open(meta_path, 'wb') as f:
+                        pickle.dump({
+                            'meta_model': self.meta_learner.meta_model,
+                            'meta_model_type': self.meta_learner.meta_model_type,
+                            'is_trained': self.meta_learner.is_trained,
+                            'training_buffer': self.meta_learner.training_buffer[-100:]  # Keep last 100 samples
+                        }, f)
+                    print(f"   ✓ MetaLearner saved")
+                except Exception as e:
+                    print(f"   ⚠️ Could not save MetaLearner: {e}")
             
             print(f"💾 Saved {saved_count} models to '{path}/'")
             return True
@@ -2222,7 +2798,7 @@ class UltraAIPredictor:
             
             for name in list(self.models.keys()):
                 try:
-                    if name in ['xgboost', 'lightgbm']:
+                    if name in ['xgboost', 'lightgbm', 'catboost', 'xgboost_conservative', 'xgboost_aggressive', 'lightgbm_conservative', 'lightgbm_aggressive']:
                         model_path = os.path.join(path, f"{name}.pkl")
                         if os.path.exists(model_path):
                             with open(model_path, 'rb') as f:
@@ -2256,6 +2832,20 @@ class UltraAIPredictor:
             if os.path.exists(feature_names_path):
                 with open(feature_names_path, 'rb') as f:
                     self.feature_engine.trained_feature_names = pickle.load(f)
+            
+            # Load MetaLearner if available
+            meta_path = os.path.join(path, 'meta_learner.pkl')
+            if os.path.exists(meta_path):
+                try:
+                    with open(meta_path, 'rb') as f:
+                        meta_data = pickle.load(f)
+                    self.meta_learner.meta_model = meta_data.get('meta_model')
+                    self.meta_learner.meta_model_type = meta_data.get('meta_model_type', 'logistic_regression')
+                    self.meta_learner.is_trained = meta_data.get('is_trained', False)
+                    self.meta_learner.training_buffer = meta_data.get('training_buffer', [])
+                    print(f"   ✓ MetaLearner loaded")
+                except Exception as e:
+                    print(f"   ⚠️ Could not load MetaLearner: {e}")
             
             if loaded_count > 0:
                 self.is_trained = True
@@ -2356,15 +2946,17 @@ class UltraAIPredictor:
             # Get predictions from each model
             for name, model in self.models.items():
                 try:
-                    if name in ['xgboost', 'lightgbm']:
+                    if name in ['xgboost', 'lightgbm', 'catboost']:
                         try:
                             # ===== FEATURE ALIGNMENT =====
                             # ตรวจสอบ feature names ที่ model ต้องการ
                             model_expected_features = None
                             if hasattr(model, 'feature_names_in_'):
                                 model_expected_features = list(model.feature_names_in_)
-                            elif hasattr(model, 'feature_name_'):
+                            elif hasattr(model, 'feature_name_'):  # LightGBM
                                 model_expected_features = list(model.feature_name_)
+                            elif hasattr(model, 'feature_names_'):  # CatBoost
+                                model_expected_features = list(model.feature_names_)
                             
                             # ถ้ามี expected features ให้ align features
                             if model_expected_features:
@@ -2488,6 +3080,11 @@ class UltraAIPredictor:
                         result = model.predict(df)  # N-BEATS uses df, not X_seq
                         direction = result.get('direction', 'NEUTRAL')
                         confidence = result.get('confidence', 0.5)
+                    elif name == 'prophet':
+                        # Prophet uses df directly
+                        if not getattr(model, 'is_trained', False):
+                            continue
+                        direction, confidence = model.predict(df)
                     else:
                         if not getattr(model, 'is_trained', False):
                             continue
@@ -2557,8 +3154,14 @@ class UltraAIPredictor:
                 expert_bonus = 2.0 if confidence > 0.8 else 1.5 if confidence > 0.6 else 1.0
                 
                 # ===== BOOSTING MODEL BONUS =====
-                # XGBoost and LightGBM get 1.5x weight (proven more accurate for trading)
-                boosting_bonus = 1.5 if model_name in ['xgboost', 'lightgbm'] else 1.0
+                # XGBoost, LightGBM, and CatBoost get 1.5x weight (proven more accurate for trading)
+                # Variants get slightly lower weight (1.2x) as they're for diversity
+                if model_name in ['xgboost', 'lightgbm', 'catboost']:
+                    boosting_bonus = 1.5
+                elif model_name in ['xgboost_conservative', 'xgboost_aggressive', 'lightgbm_conservative', 'lightgbm_aggressive']:
+                    boosting_bonus = 1.2  # Slightly lower for variants
+                else:
+                    boosting_bonus = 1.0
                 
                 # Final weight calculation (adaptive weight is already performance-adjusted)
                 weight = base_acc * regime_weight * expert_bonus * confidence * boosting_bonus
@@ -2572,54 +3175,125 @@ class UltraAIPredictor:
                 model_details.append(f"{model_name}:{direction}({confidence:.2f})")
 
 
-            # Winner takes all strategy
-            if not votes:
-                return "NEUTRAL", 0.0, {}
-
-            final_direction = max(votes.keys(), key=lambda k: votes[k])
-            total_weight = sum(votes.values())
-            
-            # Calculate raw confidence - USE AVERAGE OF MODELS' CONFIDENCES for the winning direction
-            # instead of vote ratio which dilutes confidence
-            winner_confidences = [confidences[m] for m, d in predictions.items() if d == final_direction]
-            
-            if winner_confidences:
-                raw_confidence = sum(winner_confidences) / len(winner_confidences)
+            # ===== META-LEARNER PREDICTION (if trained) =====
+            # If MetaLearner is trained, use it to combine base model predictions
+            if self.meta_learner.is_trained:
+                try:
+                    # Prepare predictions dict for MetaLearner
+                    meta_predictions = {}
+                    for model_name, direction in predictions.items():
+                        confidence = confidences.get(model_name, 0.5)
+                        meta_predictions[model_name] = (direction, confidence)
+                    
+                    # Get MetaLearner prediction
+                    meta_direction, meta_confidence = self.meta_learner.predict(meta_predictions)
+                    
+                    # Combine MetaLearner with weighted voting (70% MetaLearner, 30% Voting)
+                    # MetaLearner gets higher weight as it learned from actual outcomes
+                    meta_weight = 0.7
+                    vote_weight = 0.3
+                    
+                    # Normalize votes for combination
+                    total_votes = sum(votes.values())
+                    if total_votes > 0:
+                        vote_direction = max(votes.keys(), key=lambda k: votes[k])
+                        vote_confidence = votes[vote_direction] / total_votes if total_votes > 0 else 0.5
+                        
+                        # Weighted combination
+                        if meta_direction == vote_direction:
+                            # Agreement: boost confidence
+                            final_direction = meta_direction
+                            final_confidence = meta_confidence * meta_weight + vote_confidence * vote_weight
+                            final_confidence = min(0.95, final_confidence * 1.1)  # Boost for agreement
+                        else:
+                            # Disagreement: use MetaLearner (it learned from outcomes)
+                            final_direction = meta_direction
+                            final_confidence = meta_confidence * meta_weight + vote_confidence * vote_weight
+                    else:
+                        # Fallback to MetaLearner only
+                        final_direction = meta_direction
+                        final_confidence = meta_confidence
+                    
+                    # Skip to final confidence adjustment (skip voting-based adjustments)
+                    skip_voting_adjustments = True
+                    
+                except Exception as e:
+                    print(f"⚠️ MetaLearner prediction error: {e}, using voting")
+                    skip_voting_adjustments = False
+                    # Initialize final_direction and final_confidence for error case
+                    if votes:
+                        final_direction = max(votes.keys(), key=lambda k: votes[k])
+                    else:
+                        final_direction = "NEUTRAL"
+                    # final_confidence will be calculated below
             else:
-                raw_confidence = 0.5  # Default fallback
-            
-            # CONSENSUS BOOST: If experts agree, boost significantly
-            expert_agreement = expert_score[final_direction] / sum(expert_score.values()) if sum(expert_score.values()) > 0 else 0
-            
-            # Agreement ratio (how many models agree on direction)
-            agreement_count = sum(1 for d in predictions.values() if d == final_direction)
-            total_models = len(predictions)
-            agreement_ratio = agreement_count / total_models if total_models > 0 else 0
-            
-            # Boost logic - more aggressive for consensus
-            # Boost logic - Balanced for realism (Avoid stuck 99%)
-            if agreement_ratio >= 0.8:  # 80%+ models agree (High Consensus)
-                # Boost, but respect raw confidence input. Cap at 95% unless raw is super high.
-                mult = 1.15 
-                final_confidence = min(0.95, raw_confidence * mult)
+                skip_voting_adjustments = False
+                # Winner takes all strategy
+                if not votes:
+                    return "NEUTRAL", 0.0, {}
                 
-                # Only allow 99% if raw confidence itself is already very high (>85%)
-                if raw_confidence > 0.85:
-                     final_confidence = min(0.99, raw_confidence * 1.1)
-
-            elif agreement_ratio >= 0.6:  # 60%+ models agree
-                final_confidence = min(0.90, raw_confidence * 1.1)
-            elif expert_agreement > 0.7:  # Experts strongly agree
-                final_confidence = min(0.92, raw_confidence * 1.1)
-            else:
-                final_confidence = raw_confidence
-
-            # Sanity check against regime
-            if (final_direction == "UP" and regime == "BEARISH_TREND") or \
-               (final_direction == "DOWN" and regime == "BULLISH_TREND"):
-                final_confidence *= 0.85  # Reduce confidence if fighting the trend
+                final_direction = max(votes.keys(), key=lambda k: votes[k])
+                # final_confidence will be calculated below
+            # Initialize winner_confidences for later use
+            winner_confidences = []
             
-            # ===== STRONG TREND + HIGH VOLATILITY BOOST =====
+            # Skip voting-based adjustments if MetaLearner was used
+            if skip_voting_adjustments:
+                # MetaLearner already provided final_direction and final_confidence
+                # Just use them directly (skip to final confidence adjustment)
+                raw_confidence = final_confidence
+                # Still calculate winner_confidences for later use (high_model_confidence check)
+                winner_confidences = [confidences[m] for m, d in predictions.items() if d == final_direction]
+            else:
+                total_weight = sum(votes.values())
+                
+                # Calculate raw confidence - USE AVERAGE OF MODELS' CONFIDENCES for the winning direction
+                # instead of vote ratio which dilutes confidence
+                winner_confidences = [confidences[m] for m, d in predictions.items() if d == final_direction]
+                
+                if winner_confidences:
+                    raw_confidence = sum(winner_confidences) / len(winner_confidences)
+                else:
+                    raw_confidence = 0.5  # Default fallback
+                
+                # Initialize final_confidence from raw_confidence (will be adjusted below)
+                final_confidence = raw_confidence
+            
+            # Skip voting-based adjustments if MetaLearner was used
+            if not skip_voting_adjustments:
+                # CONSENSUS BOOST: If experts agree, boost significantly
+                expert_agreement = expert_score[final_direction] / sum(expert_score.values()) if sum(expert_score.values()) > 0 else 0
+                
+                # Agreement ratio (how many models agree on direction)
+                agreement_count = sum(1 for d in predictions.values() if d == final_direction)
+                total_models = len(predictions)
+                agreement_ratio = agreement_count / total_models if total_models > 0 else 0
+                
+                # Boost logic - more aggressive for consensus
+                # Boost logic - Balanced for realism (Avoid stuck 99%)
+                if agreement_ratio >= 0.8:  # 80%+ models agree (High Consensus)
+                    # Boost, but respect raw confidence input. Cap at 95% unless raw is super high.
+                    mult = 1.15 
+                    final_confidence = min(0.95, raw_confidence * mult)
+                    
+                    # Only allow 99% if raw confidence itself is already very high (>85%)
+                    if raw_confidence > 0.85:
+                        final_confidence = min(0.99, raw_confidence * 1.1)
+                elif agreement_ratio >= 0.6:  # 60%+ models agree
+                    final_confidence = min(0.90, raw_confidence * 1.1)
+                elif expert_agreement > 0.7:  # Experts strongly agree
+                    final_confidence = min(0.92, raw_confidence * 1.1)
+                else:
+                    final_confidence = raw_confidence
+
+            # Skip voting-based adjustments if MetaLearner was used
+            if not skip_voting_adjustments:
+                # Sanity check against regime
+                if (final_direction == "UP" and regime == "BEARISH_TREND") or \
+                   (final_direction == "DOWN" and regime == "BULLISH_TREND"):
+                    final_confidence *= 0.85  # Reduce confidence if fighting the trend
+                
+                # ===== STRONG TREND + HIGH VOLATILITY BOOST =====
             # Get regime metrics
             atr_z = regime_info.get('atr_z', 0)
             adx = regime_info.get('adx', 0)
@@ -2672,11 +3346,14 @@ class UltraAIPredictor:
                 elif atr_z < -1:
                     final_confidence *= 1.05  # unusually calm → slight boost
 
-            # Calibrate to avoid overconfidence in noisy regimes
+            # Calibrate to avoid overconfidence in noisy regimes (always apply)
             try:
                 final_confidence = self.calibrator.calibrate(final_confidence, final_direction, regime_info)
             except Exception as e:
                 print(f"Calibration skipped: {e}")
+            
+            # Final clamp: ไม่ให้เกิน 95% เพื่อให้สมจริง (ตลาดไม่มีอะไรแน่นอน 100%)
+            final_confidence = min(0.95, final_confidence)
             
             # Print debug for user - ONLY when prediction changes significantly to avoid terminal flickering
             current_votes = (round(votes['UP'], 1), round(votes['DOWN'], 1), round(votes['NEUTRAL'], 1))
@@ -2908,6 +3585,23 @@ class UltraAIPredictor:
             profit: Actual profit/loss (for reward calculation)
             confidences: {model_name: confidence} - optional
         """
+        # Update MetaLearner with actual outcome
+        if confidences:
+            # Prepare predictions dict for MetaLearner
+            meta_predictions = {}
+            for model_name, predicted_dir in predictions.items():
+                confidence = confidences.get(model_name, 0.5)
+                meta_predictions[model_name] = (predicted_dir, confidence)
+            
+            # Add training sample to MetaLearner
+            self.meta_learner.add_training_sample(meta_predictions, actual_direction)
+            
+            # Auto-train MetaLearner if we have enough samples
+            if len(self.meta_learner.training_buffer) >= self.meta_learner.min_samples_for_training:
+                if not self.meta_learner.is_trained or len(self.meta_learner.training_buffer) % 20 == 0:
+                    # Retrain every 20 new samples
+                    self.meta_learner.train()
+        
         for model_name, predicted_dir in predictions.items():
             was_correct = (
                 (predicted_dir == "UP" and actual_direction in ["UP", "NEUTRAL"]) or

@@ -1,18 +1,26 @@
 {
-  "ORDER_BLOCK": {
-    "wins": 6,
-    "losses": 0,
-    "total_profit": 26.909999999999997,
-    "trades": 6,
-    "win_rate": 100.0,
-    "avg_profit": 4.484999999999999
+  "AI_HIGH_CONFIDENCE": {
+    "wins": 0,
+    "losses": 5,
+    "total_profit": -123.56,
+    "trades": 5,
+    "win_rate": 0.0,
+    "avg_profit": -24.712
   },
-  "Scalper": {
-    "wins": 3,
-    "losses": 0,
-    "total_profit": 14.279999999999994,
-    "trades": 3,
-    "win_rate": 100.0,
-    "avg_profit": 4.759999999999998
+  "CONFLUENCE": {
+    "wins": 0,
+    "losses": 2,
+    "total_profit": -34.45,
+    "trades": 2,
+    "win_rate": 0.0,
+    "avg_profit": -17.225
+  },
+  "STRUCTURE_BREAK": {
+    "wins": 0,
+    "losses": 1,
+    "total_profit": -13.079999999999998,
+    "trades": 1,
+    "win_rate": 0.0,
+    "avg_profit": -13.079999999999998
   }
 }

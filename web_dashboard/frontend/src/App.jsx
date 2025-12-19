@@ -7,6 +7,7 @@ import TradesCard from './components/TradesCard'
 import PositionsCard from './components/PositionsCard'
 import SignalsCard from './components/SignalsCard'
 import StatsCard from './components/StatsCard'
+import { formatCurrency, formatPercent } from './utils/chartUtils'
 
 function App() {
   const [data, setData] = useState(null)
@@ -122,7 +123,7 @@ function App() {
           <p className="text-gray-400 mb-4">{error}</p>
           <button
             onClick={fetchData}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white"
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white transition-colors"
           >
             Retry
           </button>
@@ -131,49 +132,102 @@ function App() {
     )
   }
 
+  const account = data?.account || {}
+  const profit = account.profit || 0
+  const winRate = data?.stats?.win_rate || 0
+  const equity = account.equity || account.balance || 0
+
   return (
-    <div className="min-h-screen bg-dark-bg p-4 md:p-6">
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-white mb-2">
-              ⚡ Gold SMC AI Bot Dashboard
-            </h1>
-            <p className="text-gray-400 text-sm">
-              Real-time trading monitor
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className={`flex items-center gap-2 ${wsConnected ? 'text-green-400' : 'text-yellow-400'}`}>
-              <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-yellow-400'}`}></div>
-              <span className="text-sm">{wsConnected ? 'Live' : 'Polling'}</span>
+    <div className="min-h-screen bg-dark-bg">
+      {/* Top Header Bar with Key Metrics */}
+      <div className="bg-dark-card border-b border-dark-border sticky top-0 z-10 shadow-lg">
+        <div className="container mx-auto px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <h1 className="text-2xl font-bold text-white">
+                ⚡ Gold SMC AI Bot
+              </h1>
+              <div className={`flex items-center gap-2 text-sm ${wsConnected ? 'text-green-400' : 'text-yellow-400'}`}>
+                <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-yellow-400'}`}></div>
+                <span>{wsConnected ? 'Live' : 'Polling'}</span>
+              </div>
             </div>
-            {data?.timestamp && (
-              <span className="text-gray-500 text-sm">
-                {new Date(data.timestamp).toLocaleTimeString()}
-              </span>
-            )}
+            
+            {/* Key Metrics Bar */}
+            <div className="flex flex-wrap items-center gap-6">
+              <div className="text-center">
+                <div className="text-xs text-gray-400 mb-1">Balance</div>
+                <div className="text-lg font-bold text-white animate-number">
+                  {formatCurrency(account.balance || 0)}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs text-gray-400 mb-1">Equity</div>
+                <div className="text-lg font-bold text-white animate-number">
+                  {formatCurrency(equity)}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs text-gray-400 mb-1">Floating P/L</div>
+                <div className={`text-lg font-bold animate-number ${profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {formatCurrency(profit)}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs text-gray-400 mb-1">Win Rate</div>
+                <div className={`text-lg font-bold animate-number ${
+                  winRate >= 60 ? 'text-green-400' : winRate >= 50 ? 'text-yellow-400' : 'text-red-400'
+                }`}>
+                  {formatPercent(winRate)}
+                </div>
+              </div>
+              {data?.timestamp && (
+                <div className="text-center">
+                  <div className="text-xs text-gray-400 mb-1">Last Update</div>
+                  <div className="text-sm text-gray-500">
+                    {new Date(data.timestamp).toLocaleTimeString()}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <AccountCard data={data} />
-        <MarketCard data={data} />
-        <AICard data={data} />
-        <TradesCard data={data} />
-        <PositionsCard data={data} />
-        <SignalsCard data={data} />
-        <StatsCard data={data} />
-      </div>
+      {/* Main Content */}
+      <div className="container mx-auto px-4 py-6">
+        {/* Main Grid - Three Column Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+          {/* Left Column - Market Data */}
+          <div className="lg:col-span-4 space-y-4">
+            <MarketCard data={data} />
+          </div>
 
-      {error && (
-        <div className="mt-4 p-4 bg-yellow-900/20 border border-yellow-700 rounded-lg text-yellow-400">
-          Warning: {error}
+          {/* Center Column - AI, Signals, Positions */}
+          <div className="lg:col-span-4 space-y-4">
+            <AICard data={data} />
+            <SignalsCard data={data} />
+            <PositionsCard data={data} />
+          </div>
+
+          {/* Right Column - Account, Trades, Stats */}
+          <div className="lg:col-span-4 space-y-4">
+            <AccountCard data={data} />
+            <TradesCard data={data} />
+          </div>
         </div>
-      )}
+
+        {/* Bottom Section - Detailed Statistics */}
+        <div className="mt-4">
+          <StatsCard data={data} />
+        </div>
+
+        {error && (
+          <div className="mt-4 p-4 bg-yellow-900/20 border border-yellow-700 rounded-lg text-yellow-400 animate-slide-down">
+            Warning: {error}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

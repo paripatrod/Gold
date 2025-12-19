@@ -1,75 +1,68 @@
 {
-  "timestamp": "2025-12-13T02:18:09.033894",
+  "timestamp": "2025-12-19T22:38:33.170045",
   "account": {
-    "balance": 34.76,
-    "equity": 34.76,
+    "balance": 16.32,
+    "equity": 16.32,
     "profit": 0.0,
     "drawdown": 0.0,
     "margin": 0.0,
-    "free_margin": 34.76,
+    "free_margin": 16.32,
     "margin_level": 0.0
   },
   "market": {
     "symbol": "XAUUSD.iux",
-    "bid": 4295.95,
-    "ask": 4296.09,
+    "bid": 4340.61,
+    "ask": 4340.75,
     "spread": 0.14000000000032742,
-    "rsi": 51.9233827249371,
-    "atr": 6.148277899566666,
-    "pd_zone": "DISCOUNT",
-    "structure": "DOWNTREND",
-    "adx": 15.641150489295763,
-    "atr_z": -1.6265984981539596,
-    "trend_status": "NORMAL"
+    "rsi": 56.88548176218376,
+    "atr": 5.457009021801577,
+    "pd_zone": "PREMIUM",
+    "structure": "UPTREND",
+    "adx": 14.63363856657669,
+    "atr_z": 1.6306894162337373,
+    "trend_status": "HIGH_VOLATILITY"
   },
   "ai": {
-    "direction": "NEUTRAL",
-    "confidence": 0.7254516830071808,
+    "direction": "UP",
+    "confidence": 0.8487446993589401,
     "trained": true,
-    "timestamp": "2025-12-13T02:18:08.055234",
+    "timestamp": "2025-12-19T22:38:32.451352",
     "models": {
-      "xgboost": 77.64210526315789,
-      "lightgbm": 75.87368421052632,
-      "tcn": 55.4736852645874
+      "xgboost": 72.42105263157896,
+      "lightgbm": 71.62105263157895,
+      "xgboost_conservative": 71.62105263157895,
+      "xgboost_aggressive": 73.13684210526316,
+      "lightgbm_conservative": 70.52631578947368,
+      "lightgbm_aggressive": 72.67368421052632,
+      "catboost": 73.6,
+      "tcn": 67.31578707695007,
+      "prophet": 60.0
     },
-    "model_count": 3,
+    "model_count": 9,
     "regime": "RANGING"
   },
   "positions": [],
   "signal": null,
   "stats": {
     "win_rate": 100.0,
-    "wins": 17,
+    "wins": 1,
     "losses": 0,
-    "daily_pnl": 4.759999999999998,
-    "check_count": 3675
+    "daily_pnl": 0.9800000000000004,
+    "check_count": 710
   },
   "entry_type_stats": [
     {
-      "type": "ORDER_BLOCK",
-      "description": "Order Block Zone",
-      "win_rate": 100.0,
-      "avg_profit": 4.484999999999999,
-      "trades": 6
-    },
-    {
-      "type": "Scalper",
+      "type": "AI_HIGH_CONFIDENCE",
       "description": "Unknown",
-      "win_rate": 100.0,
-      "avg_profit": 4.759999999999998,
-      "trades": 3
+      "win_rate": 0.0,
+      "avg_profit": -24.712,
+      "trades": 5
     }
   ],
-  "martingale_info": {
-    "in_recovery": false,
-    "current_level": 0,
-    "next_lot": 0.01,
-    "multiplier": 1.0,
-    "consecutive_losses": 0
-  },
+  "martingale_info": null,
   "advanced_info": {},
   "status": {
     "can_trade": true,
-    "message": "Price: 4295.95 | Analyzing... (0s)"
+    "message": "Price: 4340.61 | Analyzing... (0s)"
   }
 }

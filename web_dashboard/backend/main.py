@@ -123,6 +123,30 @@ async def get_ai():
     return ai_data
 
 
+@app.get("/api/regime")
+async def get_regime():
+    """Get advanced regime detection data"""
+    export_data = read_dashboard_export()
+    
+    # Try to get regime info from AI data
+    ai_data = export_data.get('ai', {})
+    regime_info = ai_data.get('regime_info', {})
+    
+    if not regime_info:
+        # Fallback to basic regime
+        regime = ai_data.get('regime', 'UNKNOWN')
+        return {
+            'regime': regime,
+            'confidence': 0.5,
+            'regime_probabilities': {},
+            'transition_prediction': None,
+            'multi_timeframe_consensus': None,
+            'strategy_adjustments': None
+        }
+    
+    return regime_info
+
+
 @app.get("/api/trades")
 async def get_trades():
     """Get trading statistics"""
